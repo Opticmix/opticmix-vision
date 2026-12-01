@@ -15,17 +15,21 @@ pip install opticmix-vision
 
 This installs a wheel that carries a compiled extension, so nothing has to be
 built. The same file is attached to the GitHub release
-[v0.0.9](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.9).
+[v0.0.10](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.10).
 On Windows, verified on Windows 11 only. There is no wheel for macOS, and macOS
 has not been run.
 
-**Linux x86_64 — experimental, not a supported platform.** From 0.0.4 the same
+**Linux x86_64 — capture and reading the numeric controls' ranges and defaults supported on one verified setup; control writes not supported.** From 0.0.4 the same
 `pip install opticmix-vision` installs a `manylinux2014_x86_64` wheel (glibc 2.17
 or newer), so nothing is compiled; a minimal system also needs `libGL.so.1` for
-OpenCV (Debian/Ubuntu: `sudo apt install libgl1 libglib2.0-0`). A manylinux build has been installed and tested
-in containers without a camera; an earlier Linux build has been run on one
-Ubuntu 26.04 machine with one camera. Camera controls on Linux have not been
-verified and are not supported. See [python/README.md](python/README.md#linux-experimental).
+OpenCV (Debian/Ubuntu: `sudo apt install libgl1 libglib2.0-0`). Supported on Linux: capture (1600x800 MJPG,
+90 fps negotiated), and reading the ranges and defaults of the 10 numeric camera controls. That
+is what has been verified, on one setup only: one Weevia S1 unit, Ubuntu 26.04.1 (kernel 7.0.0-44), x86_64, USB
+connected directly, the published 0.0.9 wheel and crate, two USB re-insert cycles (2026-11-28). The control
+values matched what the camera sent, before and while streaming. Finding the camera by name (`DeviceConfig.weevia_s1()` without `device=`) ran in the same two cycles with one camera connected; refusing two cameras of the same name has not been run. Defaults of the on/off and menu controls are not
+shown. Not supported on Linux: writing camera controls and the illuminator (not verified). Not verified: a second
+unit, other distributions or kernels, a USB hub, ARM (e.g. Jetson). A manylinux wheel has also been installed and
+tested in containers without a camera. See [python/README.md](python/README.md#linux).
 
 To build from the repository instead you need a Rust toolchain, 1.88 or newer (the package has been built and tested with 1.88 and 1.99), and on
 Windows the Microsoft C++ Build Tools, which Rust's default MSVC toolchain links with:

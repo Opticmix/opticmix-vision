@@ -7,7 +7,8 @@
 //! cargo run --release --features test-support --example handle_stall -- --synthetic --wait 0
 //! ```
 //!
-//! `read()` returns `SdkError::Device` when a frame cannot be read (camera unplugged; on Windows a read has no timeout — if the camera stops sending, `read()` does not return) and when
+//! `read()` returns `SdkError::Device` when a frame cannot be read (camera unplugged), `SdkError::Timeout` when no
+//! frame came for 2 s (Windows; on Linux that is `SdkError::Device` too), and `SdkError::Device` when
 //! one eye has sent the byte-identical image `stall_frames` times in a row (default 90, `--stall-frames`)
 //! — on the units we have tested one eye's stream has occasionally stopped, and re-inserting the USB cable
 //! brought it back. Opening fails with `SdkError::NoMatch` while the cable is out.
@@ -85,7 +86,7 @@ fn run(
             }); // the camera is closed here, whatever happened
         match attempt {
             Ok(()) => {}
-            Err(e @ (SdkError::Device(_) | SdkError::NoMatch(_))) => {
+            Err(e @ (SdkError::Device(_) | SdkError::Timeout(_) | SdkError::NoMatch(_))) => {
                 eprintln!("Camera error after {got} frames: {e}");
                 if reopens >= retries {
                     return Err(format!(

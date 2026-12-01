@@ -88,7 +88,7 @@ impl Backend for V4l2Controls {
         "100us"
     }
     fn note(&self) -> &str {
-        "Linux V4L2 controls (experimental)"
+        "Linux V4L2 controls (reads: ranges and defaults; writes not supported)"
     }
     fn device_name(&self) -> &str {
         &self.name

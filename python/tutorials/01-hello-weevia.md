@@ -12,7 +12,7 @@ them by its USB location.
 ## Before you start
 
 - Install the package: `pip install opticmix-vision` (see the [package README](../README.md) for the platforms
-  it installs on; on Linux, which is experimental, `measure_fps.py`, `record_video.py`, `play_recording.py`, `save_stereo_pairs.py`, `list_controls.py` and `open_by_usb_location.py` have been run once with one camera (2026-11-25), and `export_recording.py` with a camera recording once, from source before release; the viewer, the explorer and the others have not).
+  it installs on; on Linux `measure_fps.py`, `record_video.py`, `play_recording.py`, `save_stereo_pairs.py`, `list_controls.py` and `open_by_usb_location.py` have been run once with one camera (2026-11-25), and `export_recording.py` with a camera recording once, from source before release; the viewer, the explorer and the others have not).
 - Run the commands from the `python/` folder of the repository — see the [tutorials README](README.md) for
   which version to check out and which `python` to use.
 - Connect the Weevia S1 to a USB 3 port directly. No camera? Every command below marked `--synthetic` runs

@@ -22,9 +22,14 @@ write a recording's frames out as PNG pairs.
   (`record_video.py --synthetic`); not run with the camera. `--queue-frames` (encoding on a thread, as the
   viewer's `v` does): run on generated frames only; not run with the camera.
 - The Rust crate writes and plays the same MJPG `.avi` recordings (`cargo run --release --example record_video`,
-  `--example play_recording`); it neither writes nor plays lossless FFV1. Rust recording and playback have
-  been run with the camera once (one PC, one camera, 2026-11-25): `record_video` 10 s, 881 frames, estimated missed
-  5, dropped by the write queue 0; Rust and Python played the same file back as 881 frames.
+  `--example play_recording`); it neither writes nor plays lossless FFV1. Rust recording and playback on Windows:
+  verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub,
+  from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413
+  frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and
+  31 (files written to an external USB disk; cause not established); Rust `play_recording` and Python
+  `play_recording.py` read 433 and 413 frames back with the same late and missed counts. Not verified: pausing, left
+  and right by covering a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames,
+  estimated missed 5, dropped 0) was made with the capture code before 0.0.10.
 
 ## Run it
 
@@ -60,7 +65,7 @@ Output with `--synthetic` (generated frames); with the camera the numbers differ
 ```text
 $ python examples/record_video.py --synthetic --seconds 1
 negotiated: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-wrote 96 frames (640x200, MJPG) to recording.avi, labelled 90 fps; frames arrived at 94.7 per second (host-measured); while recording: late 0, estimated missed 0 (of which dropped by the write queue 0); info in recording.json
+wrote 96 frames (640x200, MJPG) to recording.avi, labelled 90 fps; frames arrived at 94.7 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in recording.json
 
 $ python examples/play_recording.py recording.avi --headless
 recorded mode: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
@@ -86,7 +91,7 @@ over the 150 frames read (first frame 0, last frame 53): late 0, estimated misse
 
 $ python examples/record_video.py --synthetic --seconds 1 --lossless --out lossless.mkv
 negotiated: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-wrote 95 frames (640x200, FFV1, lossless) to lossless.mkv, labelled 90 fps; frames arrived at 93.9 per second (host-measured); while recording: late 0, estimated missed 0 (of which dropped by the write queue 0); info in lossless.json
+wrote 95 frames (640x200, FFV1, lossless) to lossless.mkv, labelled 90 fps; frames arrived at 93.9 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in lossless.json
 
 $ python examples/play_recording.py lossless.mkv --headless
 recorded mode: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
@@ -263,7 +268,7 @@ Output with `--synthetic` (generated frames); with the camera the numbers differ
 $ cargo run --release --features test-support --example record_video -- --synthetic --seconds 1
 negotiated: 1600x800 MJPG 90.0 fps (synthetic)
 recording.avi: 91 frames, with recording.csv and recording.json
-late 0, estimated missed 0 (of which dropped by the write queue 0)
+late 0, estimated missed 0; dropped by the write queue 0
 
 $ cargo run --release --features test-support --example play_recording -- recording.avi
 recording.avi: 1600x800 MJPG 90.0 fps (synthetic), 91 frames, 1.00 s, closed
@@ -299,9 +304,14 @@ exported 30 of 30 frames from synthetic.avi to synthetic_frames
   implies `--real-time`, and it prints the first frames' recorded times.
 - `export_recording` writes 8-bit gray PGM pairs, as `save_stereo_pairs` does, and has no `--npz`. Its
   `--synthetic` first records 30 generated frames to `synthetic.avi`, then exports them.
-- Rust recording and playback have been run with the camera once (one PC, one camera, 2026-11-25): `record_video`
-  10 s, 881 frames, estimated missed 5, dropped by the write queue 0; Rust and Python played the same file back as
-  881 frames. `export_recording` (Rust): run with generated recordings. On Windows with one camera (one PC, 2-level
+- Rust recording and playback on Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit,
+  Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29):
+  `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13, estimated missed
+  13 and 22, dropped by the write queue 14 and 31 (files written to an external USB disk; cause not established);
+  Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same late and missed
+  counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a second unit. An
+  earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the capture code before
+  0.0.10. `export_recording` (Rust): run with generated recordings. On Windows with one camera (one PC, 2-level
   USB hub, 2026-11-25, 0.0.7): from an MJPG camera recording it wrote 800x800 8-bit left/right images; covering one
   lens at a time (left and right as seen from behind the camera, looking where it looks) removed the scene from the
   SDK eye of the same name. Not run with a camera: Linux; a second unit.

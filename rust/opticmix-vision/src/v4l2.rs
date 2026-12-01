@@ -1,6 +1,7 @@
 //! Linux capture — V4L2 mmap. Sets FOURCC (with size) first and FPS after — the order the Python package uses on V4L2.
-//! This module has been run with the camera once (one PC, one camera, 2026-11-25: measure_fps, record_video,
-//! play_recording). A read fails if no frame arrives for 2 seconds.
+//! This module has been run with the camera once with crate 0.0.6 (one PC, one camera, 2026-11-25), and in two USB
+//! re-insert cycles with crates.io 0.0.9 (one PC, one camera, USB connected directly, 2026-11-28): measure_fps,
+//! record_video, play_recording. A read fails if no frame arrives for 2 seconds.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -86,7 +87,14 @@ impl V4l2Capture {
 fn pick(cfg: &DeviceConfig) -> Result<(PathBuf, String)> {
     match &cfg.device {
         DeviceSelector::Path(p) => Ok((PathBuf::from(p), String::new())),
-        DeviceSelector::Index(i) => Ok((PathBuf::from(format!("/dev/video{i}")), String::new())),
+        DeviceSelector::Index(i) => {
+            // As on Windows: an index with no device is NoMatch, not an open failure (Device).
+            let p = PathBuf::from(format!("/dev/video{i}"));
+            if !p.exists() {
+                return Err(SdkError::NoMatch(format!("no video device at index {i} ({} does not exist)", p.display())));
+            }
+            Ok((p, String::new()))
+        }
         DeviceSelector::Name(needle) => choose_named(needle, named_nodes(), capture_node, v4l2_usb_location),
         DeviceSelector::UsbLocation { name, usb_location } => {
             // The capture nodes with the name (in path order), each with its USB device's sysfs name.
@@ -238,6 +246,14 @@ mod tests {
         let e = choose_named("WN Dual Camera", have, video_0_and_2, |_| None).unwrap_err();
         let SdkError::MultipleMatches(m) = &e else { panic!("{e:?}") };
         assert!(m.ends_with("[('/dev/video0', None), ('/dev/video2', None)]"), "{m}");
+    }
+
+    /// Opens nothing: no node has this number.
+    #[test]
+    fn an_index_with_no_device_is_no_match() {
+        let cfg = DeviceConfig { device: DeviceSelector::Index(usize::MAX), ..DeviceConfig::weevia_s1() };
+        let Err(SdkError::NoMatch(m)) = pick(&cfg) else { panic!("{:?}", pick(&cfg)) };
+        assert_eq!(m, format!("no video device at index {0} (/dev/video{0} does not exist)", usize::MAX));
     }
 
     #[test]

@@ -15,7 +15,7 @@ writing code, to see that both eyes arrive.
 | Calibration | `c` shows the installed file | — |
 | Without a camera | `--synthetic` (also `--headless`), `--recording FILE` | `--synthetic` |
 
-On Linux (experimental), the viewer and the explorer have not been run.
+On Linux, the viewer and the explorer have not been run.
 `--synthetic` drives the window, keys and saving with generated frames; the camera's own capture path does
 not run, and the generated frames say nothing about the camera.
 
@@ -139,9 +139,8 @@ MJPG: to record every frame, use `examples/record_video.py` first (it records wi
 
 A thread encodes while the window draws. A frame that finds its queue (64 frames) full is not recorded: the
 REC line, the `.json` (`dropped_frames`) and the message when recording stops count it. A dropped frame is
-also a gap in the frame times, so the missed estimate includes it (`estimated_missed_frames` includes
-`dropped_frames` — do not add them): the message says `about N frames missed while recording (estimated from
-the frame times; the N frames the write queue dropped are among them, not in addition)`. A queue does not
+also a gap in the frame times, which the missed estimate sees, but `dropped_frames` is an exact count; `estimated_missed_frames` is estimated from the recorded frame times and can be lower than `dropped_frames` (with the camera, one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, Rust `record_video`: dropped 8 and 25, estimated missed 6 and 21). Read them separately. The message says `about N frames missed while recording (estimated from
+the frame times; the N frames the write queue dropped are among them, not in addition)`, or `at least N frames not recorded (dropped by the write queue; the estimate from the frame times is N)` when the write queue dropped more than the estimate. A queue does not
 make lossless keep up with 90 fps. Stopping (`v`, `q`) writes the frames still queued before the
 files close, so the window waits for them. The `.json` of `s` and `v` says where its control values come from
 and when the viewer read them (`controls_source` `"given"`, `controls_read_at`). The writing thread has been
@@ -170,8 +169,8 @@ Both eyes side by side, left eye on the left, with text in the top-left corner:
   `repeated N` is added once a frame's two eyes both repeated the previous image (`Device.repeated_frames`;
   run without a camera only).
 - `REC <file>  N frames  missed~N since start (dropped N)  (v stops)` while recording: the frames written so
-  far, those estimated missed, and, among them, those dropped because the write queue was full (a dropped frame
-  leaves a gap in the frame times; `lossless` after the frame count with `--lossless`).
+  far, those estimated missed, and those dropped because the write queue was full (an exact count; the estimate
+  from the frame times can be lower; `lossless` after the frame count with `--lossless`).
 - `PLAY <frame>/<last>  <time>/<duration> s  <speed>x` while a recording plays, with `PAUSED` or `ENDED` and
   `loop` when they apply, and the rate frames are shown.
 - `LED …  exp …  gain …  (as opened + viewer's writes)` — the illuminator level, exposure and gain as the viewer
@@ -211,7 +210,7 @@ $ python -m opticmix_vision.viewer --synthetic --headless --frames 60
 
 $ python examples/record_video.py --synthetic --seconds 1
 negotiated: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-wrote 96 frames (640x200, MJPG) to recording.avi, labelled 90 fps; frames arrived at 94.7 per second (host-measured); while recording: late 0, estimated missed 0 (of which dropped by the write queue 0); info in recording.json
+wrote 96 frames (640x200, MJPG) to recording.avi, labelled 90 fps; frames arrived at 94.7 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in recording.json
 
 $ python -m opticmix_vision.viewer --recording recording.avi --headless
 [viewer] frames 96 saved 0 fps 2754.7

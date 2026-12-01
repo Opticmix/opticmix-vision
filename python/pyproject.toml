@@ -6,7 +6,7 @@ build-backend = "maturin"
 
 [project]
 name = "opticmix-vision"
-version = "0.0.9"
+version = "0.0.10"
 description = "Python SDK for the Weevia S1 stereo IR camera (UVC): capture, stereo split, camera controls, IR illuminator"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,8 +17,8 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
 authors = [{ name = "Opticmix" }]
 keywords = ["stereo", "infrared", "camera", "uvc", "fisheye"]
 # "Operating System" says where a wheel on PyPI installs, not what is supported: from 0.0.4 PyPI carries a
-# manylinux wheel, so Linux stays listed. Linux is experimental and not a supported platform — the README says so
-# where Linux is first mentioned. Trove classifiers have no per-OS "experimental"; Pre-Alpha covers the package.
+# manylinux wheel, so Linux stays listed. On Linux capture and reading the numeric controls' ranges and defaults are
+# supported on the one verified setup and control writes are not — the README says so where Linux is first mentioned. Pre-Alpha covers the package.
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "License :: OSI Approved :: Apache Software License",

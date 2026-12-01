@@ -28,7 +28,7 @@ failed now and then (one Windows PC, generated frames; not with 4.14 or 5.1): up
 play_recording.py plays the result back.
 --queue-frames N (default 0: encode before reading the next frame) encodes on a thread through a queue of N
 frames, as the viewer's v does; a frame that finds the queue full is dropped, and the last line counts it
-(the estimated missed frames include the dropped ones; do not add them). --queue-frames: run on generated
+(an exact count; the estimated missed frames come from frame times and can be lower). --queue-frames: run on generated
 frames only; not run with the camera.
 The .csv and .json take the video's name without its extension, so --lossless writes recording_lossless.*
 by default, apart from recording.*; a --out whose name another recording (or a .npz) already has
@@ -117,8 +117,8 @@ def main() -> int:
     w, h = r["eye_size"]
     print(f"wrote {r['frames']} frames ({2 * w}x{h}, {codec}{'' if rec.compressed else ', lossless'}) to {out}, "
           f"labelled {rec.fps:g} fps; frames arrived at {rate:.1f} per second (host-measured); "
-          f"while recording: late {rec.late_frames}, estimated missed {rec.estimated_missed_frames} "
-          f"(of which dropped by the write queue {rec.dropped_frames}); "
+          f"while recording: late {rec.late_frames}, estimated missed {rec.estimated_missed_frames}"
+          f"; dropped by the write queue {rec.dropped_frames}; "
           f"info in {rec.info_path}")
     if rec.missed_advice:
         print("Frames were missed while recording.", rec.missed_advice)

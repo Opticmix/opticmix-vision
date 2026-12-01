@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.0.10 — 2026-12-01
+
+### Changed
+
+- Rust, Windows: `Device::read()` no longer waits without a limit. It waits at most `DEFAULT_READ_TIMEOUT` (2 s) and
+  then gives the new `SdkError::Timeout`; the device stays open, and the sample it asked for, if it comes late, is
+  the next read's (its `host_ns` is the time that read took it out, not the time it arrived). `read_raw()` waits as
+  long. Code that caught only `SdkError::Device` on a read must handle `SdkError::Timeout` too (read again, or close
+  and reopen if it goes on). Linux (V4L2) is unchanged: no frame for 2 s is still `SdkError::Device`, and the device
+  must be reopened. The `handle_stall` example reopens on `SdkError::Timeout` as on `SdkError::Device`. With the
+  camera on Windows (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insert cycles, 2026-11-26
+  and 2026-11-29, from this release's source before release): `read_timeout(1 ms)` gave `SdkError::Timeout` in 4 of 4
+  tries and the next open read normally. In the same series of runs, two reads with the default limit ended with
+  `SdkError::Timeout` after frames had been arriving (once after 231 frames on the first open after a re-insert, once
+  after the controls were opened while streaming); each run completed when repeated after a USB re-insert. A count
+  only: cause not established. Reading again after a timeout: not run with the camera. Not run with the camera on
+  Linux.
+- Rust, Windows: each camera is opened and read on a thread the crate starts (Media Foundation and COM there); the
+  COM state of your threads is not changed, so a UI (single-threaded, STA) thread may open a camera. With the camera
+  on Windows (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, four USB re-insert cycles, 2026-11-26 and
+  2026-11-29, from this release's source before release): 16 opens each gave the first frame within 309.4 ms of the open
+  returning (no read limit). Opening from a UI thread: not run with the camera.
+- Rust, Linux: `DeviceSelector::Index(n)` with no `/dev/videoN` gives `SdkError::NoMatch` (as on Windows), not
+  `SdkError::Device`. Not run with the camera.
+- Linux x86_64 is no longer labelled experimental. Supported on Linux: capture (1600x800 MJPG, 90 fps negotiated),
+  and reading the 10 numeric controls' ranges and defaults (Python and Rust). Not
+  supported: writing camera controls and the illuminator (not verified). "Supported" means verified, on one setup
+  only: one Weevia S1 unit, Ubuntu 26.04.1 (kernel 7.0.0-44), x86_64, USB connected directly, the published 0.0.9
+  wheel and crate, two USB re-insert cycles (2026-11-28); the control values matched what the camera sent, before
+  and while streaming. Finding the camera by name (`DeviceConfig.weevia_s1()` without `device=`) ran in the same two cycles with one camera connected; refusing two cameras of the same name has not been run. Not verified: a second unit, other distributions or kernels, a USB hub, ARM (e.g. Jetson). The
+  README section "Linux (experimental)" is now "Linux", and the Rust crate's Linux controls note
+  (`Controls::backend_note()`) reads "Linux V4L2 controls (reads: ranges and defaults; writes not supported)" (was
+  "Linux V4L2 controls (experimental)"). The ROS 2 package is still experimental.
+
+### Added
+
+- Rust `Device::read_timeout(d)` (waits at most `d`; Windows applies it, Linux keeps its fixed 2 s),
+  `DEFAULT_READ_TIMEOUT`, `SdkError::Timeout` (Python sees it as `DeviceError`), and
+  `Capture::read_sample_timeout` for your own capture backends (the default calls `read_sample` with no limit).
+  `read_timeout` with the camera on Windows: as said under Changed; `Capture::read_sample_timeout` in a backend of
+  your own: run without a camera only.
+
+### Fixed
+
+- The documentation said `estimated_missed_frames` includes `dropped_frames` (do not add them). That did not hold
+  with the camera: one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, Rust `record_video` gave
+  dropped 8 and 25, estimated missed 6 and 21. `dropped_frames` is an exact count; `estimated_missed_frames` is
+  estimated from the frame times and can be lower. Read them separately (Python and Rust documentation).
+- The line of `examples/record_video.py` and the Rust `record_video` example that gives the counts now reads
+  `estimated missed N; dropped by the write queue M` (was `estimated missed N (of which dropped by the write queue M)`,
+  which read as a part of N).
+- The frame statistics (`late_frames`, `estimated_missed_frames`, `actual_fps`, Recorder's counts) now say what was
+  run with the camera: in Python and Rust they equalled a recount of the same run in separate USB re-insert cycles
+  (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26). Not verified: Linux, a second unit, a direct
+  USB connection.
+
 ## 0.0.9 — 2026-11-26
 
 ### Added

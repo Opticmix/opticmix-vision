@@ -72,7 +72,7 @@ pub use capture::{DriverClock, DriverTimeSource, SampleInfo};
 pub use config::{CaptureApi, DeviceConfig, DeviceSelector, NegotiatedMode};
 pub use convert::UserValue;
 #[cfg(feature = "capture")]
-pub use device::{host_now_ns, Device, StereoFrame, MAX_UNDECODABLE_IN_A_ROW};
+pub use device::{host_now_ns, Device, StereoFrame, DEFAULT_READ_TIMEOUT, MAX_UNDECODABLE_IN_A_ROW};
 pub use error::{Result, SdkError};
 pub use led::LedControl;
 #[cfg(feature = "capture")]

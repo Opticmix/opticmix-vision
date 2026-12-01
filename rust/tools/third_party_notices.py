@@ -24,6 +24,9 @@ ALLOWED = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "
            "Unicode-3.0", "Unicode-DFS-2016", "LLVM-exception"}
 # The wheels' targets (one notices file for both). TARGET above stays the default of tree() for other callers.
 WHEELS = {"x86_64-pc-windows-msvc": "Windows", "x86_64-unknown-linux-gnu": "Linux"}
+# Crates published without a license file: name -> (the crate whose license files stand in, the line saying so).
+# Empty for the wheel; a caller that renders another build's notices sets it.
+BORROWED = {}
 LICENSE_FILE = re.compile(r"(?i)^(licen[cs]e|copying|notice|copyright)")
 RULE = "=" * 78
 
@@ -84,6 +87,11 @@ def render(m, linked_nv, used_nv, only=None):
         p = pk[i]
         d = Path(p["manifest_path"]).parent
         files = sorted(f for f in d.iterdir() if f.is_file() and LICENSE_FILE.match(f.name))
+        borrowed = None
+        if not files and p["name"] in BORROWED:
+            stand_in, borrowed = BORROWED[p["name"]]
+            d = next(Path(q["manifest_path"]).parent for q in pk.values() if q["name"] == stand_in)
+            files = sorted(f for f in d.iterdir() if f.is_file() and LICENSE_FILE.match(f.name))
         if not files:
             sys.exit(f"{p['name']} {p['version']}: no license file in the crate — add its text by hand")
         notices = []
@@ -97,7 +105,7 @@ def render(m, linked_nv, used_nv, only=None):
                        if p["authors"] else "No copyright line in the crate's license files."]
         lines += [f"{p['name']} {p['version']} — {p['license']}{tag(i)}",
                   f"  {p.get('repository') or 'https://crates.io/crates/' + p['name']}"]
-        lines += [f"  {n}" for n in dict.fromkeys(notices)] + [""]
+        lines += [f"  {n}" for n in dict.fromkeys(notices)] + ([f"  {borrowed}"] if borrowed else []) + [""]
     lines += ["", "Used only to build, not contained in the extension", "-" * 50, ""]
     lines += [f"{pk[i]['name']} {pk[i]['version']} — {pk[i]['license']}{tag(i)}" for i in other]
     for t, (name, users) in texts.items():

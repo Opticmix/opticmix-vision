@@ -13,7 +13,7 @@ pub enum DeviceSelector {
     /// Part of the name (case-insensitive). `MultipleMatches` if two or more cameras have that name.
     Name(String),
     /// Windows: Media Foundation enumeration order (`cargo run --example list_devices -- --backend msmf`), which
-    /// can differ from DirectShow's; Linux: `/dev/videoN`.
+    /// can differ from DirectShow's; Linux: `/dev/videoN`. `NoMatch` when there is no device at that index.
     /// Check what was opened with `Device::device_name()`.
     Index(usize),
     /// Linux `/dev/videoN`. A Device from `Device::open_recording` has the recording's path here.

@@ -40,6 +40,10 @@ pub enum SdkError {
     },
     /// Camera open, read or decode failure (Python `DeviceError`). Never returns an empty frame silently.
     Device(String),
+    /// No frame arrived within a read's time limit (`Device::read`, `Device::read_timeout`; Windows). The device stays
+    /// open and the next read can still deliver: the sample asked for is the next read's when it comes. Python sees
+    /// it as `DeviceError` (`python_type`).
+    Timeout(String),
     /// A calibration file that breaks the schema or the geometry checks, or cannot be read (Python `CalibrationError`).
     Calibration(String),
     /// No usable calibration — none installed, several installed, or the eye size does not match the mode; the
@@ -87,6 +91,7 @@ impl fmt::Display for SdkError {
             | SdkError::MultipleMatches(m)
             | SdkError::Foreign { message: m, .. }
             | SdkError::Device(m)
+            | SdkError::Timeout(m)
             | SdkError::Calibration(m)
             | SdkError::CalibLookup(m)
             | SdkError::Recording(m)
@@ -112,7 +117,7 @@ impl SdkError {
             SdkError::NoMatch(_) => "NoMatch",
             SdkError::MultipleMatches(_) => "MultipleMatches",
             SdkError::Foreign { type_name, .. } => type_name,
-            SdkError::Device(_) => "DeviceError",
+            SdkError::Device(_) | SdkError::Timeout(_) => "DeviceError",
             SdkError::Calibration(_) => "CalibrationError",
             SdkError::CalibLookup(_) => "CalibLookupError",
             SdkError::Recording(_) => "OSError",
@@ -169,6 +174,7 @@ mod tests {
             "OSError"
         );
         assert_eq!(SdkError::Closed.python_type(), "ControlsUnavailable");
+        assert_eq!(SdkError::Timeout("t".into()).python_type(), "DeviceError");
         let f = SdkError::Foreign {
             type_name: "RuntimeError".into(),
             message: "boom".into(),
@@ -189,6 +195,7 @@ mod tests {
             SdkError::NoMatch("n".into()),
             SdkError::MultipleMatches("m".into()),
             SdkError::Device("d".into()),
+            SdkError::Timeout("t".into()),
             SdkError::Calibration("c".into()),
             SdkError::CalibLookup("l".into()),
             SdkError::Recording("r".into()),

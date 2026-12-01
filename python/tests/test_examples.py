@@ -351,7 +351,7 @@ def test_record_video_queue_frames_encodes_on_a_thread_and_its_last_line_counts_
     out = run(tmp_path, "record_video.py", "--synthetic", "--seconds", "0.3", "--queue-frames", "8")
     r = json.loads((tmp_path / "recording.json").read_text(encoding="utf-8"))["recording"]
     assert r["write_queue"] == 8 and r["frames"] > 0 and r["closed"] is True
-    m = re.search(r"estimated missed (\d+) \(of which dropped by the write queue (\d+)\)", out)
+    m = re.search(r"estimated missed (\d+); dropped by the write queue (\d+);", out)
     assert m and (int(m[1]), int(m[2])) == (r["estimated_missed_frames"], r["dropped_frames"])
     lines = (tmp_path / "recording.csv").read_text(encoding="utf-8").splitlines()
     assert len(lines) == r["frames"] + 1

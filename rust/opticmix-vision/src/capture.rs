@@ -101,6 +101,14 @@ pub trait Capture: Send {
     fn read_sample(&mut self) -> Result<(Vec<u8>, SampleInfo)> {
         Ok((self.read_jpeg()?, SampleInfo::default()))
     }
+    /// `read_sample` that gives up after `timeout` (`None`: no limit) with `SdkError::Timeout`. `Device::read` and
+    /// `Device::read_timeout` read through this. The default calls `read_sample` and applies no limit — so your own
+    /// backend has none unless it implements this. Windows (Media Foundation) applies it; Linux (V4L2) keeps its
+    /// own fixed 2 s, after which the stream must be reopened (`SdkError::Device`).
+    fn read_sample_timeout(&mut self, timeout: Option<std::time::Duration>) -> Result<(Vec<u8>, SampleInfo)> {
+        let _ = timeout;
+        self.read_sample()
+    }
     /// Control backend for the same camera. `SdkError::Unavailable` if there is none.
     fn controls_backend(&self) -> Result<Box<dyn Backend>>;
     /// The recording this backend plays, so `Device` can take the recorded times and `Device::playback` can

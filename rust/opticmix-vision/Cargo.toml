@@ -1,6 +1,6 @@
 [package]
 name = "opticmix-vision"
-version = "0.0.9"
+version = "0.0.10"
 edition = "2021"
 rust-version = "1.88"
 description = "Rust API for the Weevia S1 stereo-IR camera (preview): device lookup, MJPG capture, stereo split, camera controls, the installed calibration file"
@@ -18,7 +18,7 @@ default = ["capture"]
 # Frame capture (Device, MJPG decoding, Media Foundation / V4L2) and the Linux V4L2 controls. Without it the crate keeps
 # the controls (DirectShow), the Media Foundation device list, stereo split, stall check and LED. The Python extension
 # (opticmix-vision-py) turns it off so it does not pull in the capture dependencies (bindgen on Linux in particular).
-capture = ["dep:zune-jpeg", "dep:zune-core", "dep:v4l", "dep:jpeg-encoder"]
+capture = ["dep:zune-jpeg", "dep:zune-core", "dep:v4l", "dep:jpeg-encoder", "dep:windows-core"]
 # Public: test doubles that let the examples run without a camera (`--synthetic`) — simulated controls
 # (backend::mock::MockBackend) and, with `capture`, a capture double (capture::fake::FakeCapture). Ranges are made up.
 test-support = []
@@ -41,6 +41,9 @@ jpeg-encoder = "0.6"
 # (CreateFileW on the hub, DeviceIoControl IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX(_V2)), as the doctor does.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Media_DirectShow", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO"] }
+# Media Foundation capture (mf.rs) implements the source reader's callback with `#[implement]`, whose expansion names
+# the `windows_core` crate: the same windows-core `windows` already depends on (no other crate), enabled by `capture`.
+windows-core = { version = "=0.62.2", optional = true }
 
 # Linux capture (v4l2.rs) and controls (v4l2_ctrl.rs), enabled by `capture`. v4l2-sys-mit 0.3.0 (default features of v4l)
 # runs bindgen on linux/videodev2.h at build time: a Linux build needs libclang and kernel headers

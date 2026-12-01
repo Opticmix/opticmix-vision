@@ -1,6 +1,6 @@
 # opticmix-vision API reference
 
-Reference for the public Python API of `opticmix_vision` 0.0.9. It lists every
+Reference for the public Python API of `opticmix_vision` 0.0.10. It lists every
 public name, with its signature as `inspect.signature` reports it. What has been
 run against the camera, and on which platform, is stated in [README.md](README.md)
 and not repeated here.
@@ -38,7 +38,7 @@ works. `opticmix_vision.__all__`:
 
 | Name | Defined in |
 |---|---|
-| `__version__` | package — the version string, `"0.0.9"` |
+| `__version__` | package — the version string, `"0.0.10"` |
 | `Device`, `DeviceConfig`, `DeviceError`, `EndOfRecording`, `NegotiatedMode`, `StereoFrame`, `split_stereo`, `LAYOUTS`, `LR_ORDERS` | [`opticmix_vision.device`](#opticmix_visiondevice) |
 | `LedControl`, `LedControlUnavailable`, `DEFAULT_LED_PROP` | [`opticmix_vision.led`](#opticmix_visionled) |
 | `Controls`, `ControlInfo`, `WriteResult`, `ControlsUnavailable`, `ControlStateError`, `CONTROLS`, `write_counts`, `reset_write_counts` | [`opticmix_vision.controls`](#opticmix_visioncontrols) |
@@ -186,7 +186,7 @@ is the time the frame was read back, unless `playback.recorded_time` is set (the
 is the time recorded in the CSV). A compressed (MJPG) recording does not have the
 camera's pixel values; the lossless (FFV1) file keeps the pixel values the SDK
 delivered (with the camera: 90 frames from `Device.read()`, written to an FFV1 file and read back by this package, were equal in both eyes in each of two USB re-insert cycles — one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel; not checked with a second decoder).
-Recording with `Recorder` and reading a recording back, seeking and looping: verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"). The speed factor (`set_speed`): not verified; pausing: generated frames only; not run with the camera. The Rust crate (`opticmix-vision`: `Recorder`, `Device::open_recording`) writes and plays the same MJPG `.avi` files, CSV and JSON; it neither writes nor plays FFV1, and its recordings name a checked V4L2 clock `v4l2_monotonic` in the CSV. Rust recording and playback have been run with the camera once (one PC, one camera, 2026-11-25): `record_video` 10 s, 881 frames, estimated missed 5, dropped by the write queue 0; Rust and Python played the same file back as 881 frames.
+Recording with `Recorder` and reading a recording back, seeking and looping: verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"). The speed factor (`set_speed`): not verified; pausing: generated frames only; not run with the camera. The Rust crate (`opticmix-vision`: `Recorder`, `Device::open_recording`) writes and plays the same MJPG `.avi` files, CSV and JSON; it neither writes nor plays FFV1, and its recordings name a checked V4L2 clock `v4l2_monotonic` in the CSV. Rust recording and playback on Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an external USB disk; cause not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same late and missed counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the capture code before 0.0.10.
 
 Raises `DeviceError` when the file does not exist.
 
@@ -366,8 +366,7 @@ two frames in a row are read. For a recording, the recorded rate.
 With the camera, Python Device printed the three after 90 frames in two USB re-insert cycles (one Weevia S1 unit,
 Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel): late_frames 3 and 4,
 estimated_missed_frames 3 and 4, actual_fps 91.0 and 89.3. The Rust crate has the same three:
-`Device::late_frames()`, `estimated_missed_frames()` and `actual_fps()` (Rust `measure_fps` printed them with the
-camera once: one PC, one camera, 2026-11-24). Rust counts every sample, including those `read_raw()` returns,
+`Device::late_frames()`, `estimated_missed_frames()` and `actual_fps()` (With the camera, the `Device` and `Recorder` statistics in Python and Rust equalled a recount of the same run in separate USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, Python with the published 0.0.8 wheel, Rust from source, 2026-11-26). Not verified: Linux, a second unit, a direct USB connection.). Rust counts every sample, including those `read_raw()` returns,
 those that did not decode and one on which `read()` ends with an error; Python counts the frames `read()` returns.
 
 #### `Device.repeated_frames`
@@ -1142,7 +1141,7 @@ The next generated frame (eye size = the calibration's).
 
 Recording frames to a file, playing a recording back, and the capture-info JSON
 saved next to captures. Recording with `Recorder` and reading a recording back, seeking and looping: verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"). The speed factor (`set_speed`): not verified; pausing: generated frames only; not run with the camera.
-The Rust crate (`opticmix-vision`: `Recorder`, `Device::open_recording`) writes and plays the same MJPG `.avi` files, CSV and JSON; it neither writes nor plays FFV1, and its recordings name a checked V4L2 clock `v4l2_monotonic` in the CSV. Rust recording and playback have been run with the camera once (one PC, one camera, 2026-11-25): `record_video` 10 s, 881 frames, estimated missed 5, dropped by the write queue 0; Rust and Python played the same file back as 881 frames.
+The Rust crate (`opticmix-vision`: `Recorder`, `Device::open_recording`) writes and plays the same MJPG `.avi` files, CSV and JSON; it neither writes nor plays FFV1, and its recordings name a checked V4L2 clock `v4l2_monotonic` in the CSV. Rust recording and playback on Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an external USB disk; cause not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same late and missed counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the capture code before 0.0.10.
 
 A recording is three files with the same name. The `.csv` and `.json` are named
 after the video without its extension, so two recordings in one folder need
@@ -1153,7 +1152,7 @@ overwrite another recording's files):
 |---|---|
 | `<name>.avi` / `.mkv` | both eyes side by side (left eye in the left half), 8-bit gray |
 | `<name>.csv` | `frame, host_ns, driver_ns, driver_clock`: when each frame arrived (host monotonic clock, not a camera timestamp), and the frame's `StereoFrame.driver_ns` and `driver_clock` — the capture driver's time stamp and its clock — with both cells empty where the frame had none (DirectShow, the Windows default; the synthetic source). A CSV of only `frame, host_ns` (written by earlier versions) plays back as before, with no driver times. On Windows fill it with `--backend msmf` (`examples/record_video.py`, `examples/save_stereo_pairs.py`; in code `DeviceConfig.weevia_s1(backend="msmf")`); the controls then go through OpenCV's fallback (no ranges or defaults). Through OpenCV's Media Foundation path the driver times came evenly 11.11 ms apart on one PC with one camera (once, 2026-11-24) while images repeated; these times do not show whether a new image arrived. Run without a camera only; not run with the camera. |
-| `<name>.json` | `capture_info` at the start, plus `recording`: `codec`, `compressed`, `layout`/`lr_order` of the file, `fps_label`, `eye_size`, `frames`, `first_host_ns`/`last_host_ns`, `duration_s`, `breaks` (frame numbers after each `Recorder.pause`), `control_changes` (`{"frame", "name", "value", "status"}` for each change made while recording), `controls_at_end` and `controls_at_end_source` (`"camera"`, `"simulated"`, `"given"` or `null`, as `controls_source`), `late_frames`/`estimated_missed_frames` over the recording, `write_queue` (the `queue_frames` it recorded with; 0: none), `dropped_frames` (`Recorder.dropped_frames`; `estimated_missed_frames` includes `dropped_frames` — do not add them), `closed` |
+| `<name>.json` | `capture_info` at the start, plus `recording`: `codec`, `compressed`, `layout`/`lr_order` of the file, `fps_label`, `eye_size`, `frames`, `first_host_ns`/`last_host_ns`, `duration_s`, `breaks` (frame numbers after each `Recorder.pause`), `control_changes` (`{"frame", "name", "value", "status"}` for each change made while recording), `controls_at_end` and `controls_at_end_source` (`"camera"`, `"simulated"`, `"given"` or `null`, as `controls_source`), `late_frames`/`estimated_missed_frames` over the recording, `write_queue` (the `queue_frames` it recorded with; 0: none), `dropped_frames` (`Recorder.dropped_frames`, an exact count; `estimated_missed_frames` comes from the frame times and can be lower — read them separately), `closed` |
 
 The codec `"MJPG"` (default) is compressed: pixel values change. `"FFV1"`
 (`LOSSLESS_CODEC`): the lossless file keeps the pixel values the SDK delivered
@@ -1273,8 +1272,7 @@ with a queue, not counting the frames still queued), `paused`, `info`.
 `late_frames` / `estimated_missed_frames` count over the frames written so far, from
 their `host_ns` intervals at the source's negotiated rate (the rule of
 `Device.late_frames`); a pause is not counted as a gap. A dropped frame leaves a gap
-in the recorded times, so these estimates count it as well: `estimated_missed_frames`
-includes `dropped_frames` — do not add them.
+in the recorded times, which these estimates see. `dropped_frames` is an exact count; `estimated_missed_frames` is estimated from the recorded frame times and can be lower than `dropped_frames` (with the camera, one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, Rust `record_video`: dropped 8 and 25, estimated missed 6 and 21). Read them separately.
 
 ```python
 from opticmix_vision.recording import LOSSLESS_CODEC, Recorder
@@ -2241,10 +2239,10 @@ The loop: read → view → compose → show → key. `source` is a `Device` or
   window draws (`Recorder(..., queue_frames=REC_QUEUE)`, `REC_QUEUE` = 64 frames): a
   frame that finds the queue full is not recorded, and the REC line
   (`missed~N since start (dropped N)`), the JSON's `dropped_frames` and the message
-  when recording stops count it. A dropped frame is also a gap in the frame times, so
-  the missed estimate includes it: the message says `about N frames missed while
+  when recording stops count it. A dropped frame is also a gap in the frame times, which
+  the missed estimate sees, but the estimate can be lower than the exact count: the message says `about N frames missed while
   recording (estimated from the frame times; the N frames the write queue dropped are
-  among them, not in addition)`, and when the dropped frames are most of the missed
+  among them, not in addition)` — or, when the write queue dropped more than the estimate, `at least N frames not recorded (dropped by the write queue; the estimate from the frame times is N)` — and when the dropped frames are most of the missed
   ones it advises MJPG (when lossless) or a lower `--fps`, or
   `examples/capture_dataset_npz.py`, instead of `examples/record_video.py`. Stopping — `v`, `q`, `max_frames`, the end of the loop — writes the frames
   still queued before the files close, so the window waits for them. The REC line

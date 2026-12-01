@@ -12,7 +12,7 @@
 //! encoded on a writing thread (`Recorder::create_with_queue`, a queue of `--queue-frames` frames, default 64;
 //! the Python example's default is 0), so a read does not wait for the encoder. A frame that finds the queue full
 //! is dropped and counted. When reading or encoding is too slow, the late, estimated missed and dropped frames on
-//! the last line go up (from host times; the estimated missed frames include the dropped ones). The recorder does
+//! the last line go up (the estimate from host times can be lower than the exact dropped count). The recorder does
 //! not replace a recording: give a new `--out` each run. `--synthetic` gives generated frames, not measured data.
 //!
 //! Output of `cargo run --release --features test-support --example record_video -- --synthetic --seconds 3
@@ -22,11 +22,17 @@
 //! ```text
 //! negotiated: 1600x800 MJPG 90.0 fps (synthetic)
 //! run1.avi: 271 frames, with run1.csv and run1.json
-//! late 0, estimated missed 0 (of which dropped by the write queue 0)
+//! late 0, estimated missed 0; dropped by the write queue 0
 //! ```
 //!
-//! Camera: run with the camera once (one PC, one camera, 2026-11-25): 10 s, 881 frames, estimated missed 5,
-//! dropped by the write queue 0; Rust and Python played the file back as 881 frames. On Linux once (one PC, one
+//! Camera: Rust recording and playback on Windows: verified with the camera in two USB re-insert cycles (one Weevia
+//! S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and
+//! 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13,
+//! estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an external USB disk; cause
+//! not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same
+//! late and missed counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a
+//! second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the
+//! capture code before 0.0.10. On Linux once (one PC, one
 //! camera, 2026-11-25). Writes to the camera: none (it reads every control for the JSON).
 
 mod common;
@@ -67,7 +73,7 @@ fn run(synthetic: bool, seconds: f64, queue: usize, out: PathBuf) -> Result<(), 
         out.with_extension("json").display()
     );
     println!(
-        "late {}, estimated missed {} (of which dropped by the write queue {})",
+        "late {}, estimated missed {}; dropped by the write queue {}",
         rec.late_frames(),
         rec.estimated_missed_frames(),
         rec.dropped_frames()

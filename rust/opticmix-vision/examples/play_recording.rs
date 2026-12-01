@@ -28,8 +28,14 @@
 //! read 91 frames; late 0, estimated missed 0
 //! ```
 //!
-//! Camera: does not open one. It played back a recording `record_video` made with the camera once (one PC, one
-//! camera, 2026-11-25): 881 frames, as Python's `play_recording.py` did. On Linux once (one PC, one camera,
+//! Camera: does not open one. Rust recording and playback on Windows: verified with the camera in two USB re-insert
+//! cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release,
+//! 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`;
+//! late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an external USB
+//! disk; cause not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back
+//! with the same late and missed counts. Not verified: pausing, left and right by covering a lens, a direct USB
+//! connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made
+//! with the capture code before 0.0.10. On Linux once (one PC, one camera,
 //! 2026-11-25).
 
 mod common;

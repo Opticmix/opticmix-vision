@@ -34,9 +34,14 @@ A recording that was not closed (the process stopped while recording): an MJPG .
 Play a recording with `Device(DeviceConfig.recording(path))`; `Device.playback` is the `Playback` here (seek,
 speed, real-time pacing, loop, pause, status). The Rust crate (`opticmix-vision`: `Recorder`,
 `Device::open_recording`) writes and plays the same MJPG .avi files, CSV and JSON; it neither writes nor plays
-FFV1, and its recordings name a checked V4L2 clock "v4l2_monotonic" in the CSV. Rust recording and playback
-have been run with the camera once (one PC, one camera, 2026-11-25): `record_video` 10 s, 881 frames, estimated missed
-5, dropped by the write queue 0; Rust and Python played the same file back as 881 frames.
+FFV1, and its recordings name a checked V4L2 clock "v4l2_monotonic" in the CSV. Rust recording and playback on
+Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB
+hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413
+frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31
+(files written to an external USB disk; cause not established); Rust `play_recording` and Python `play_recording.py`
+read 433 and 413 frames back with the same late and missed counts. Not verified: pausing, left and right by covering
+a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5,
+dropped 0) was made with the capture code before 0.0.10.
 """
 
 from __future__ import annotations
@@ -200,8 +205,9 @@ class Recorder:
 
     `late_frames` / `estimated_missed_frames`: over the frames written so far, from their host_ns intervals at
     the source's negotiated rate (the same rule as `Device.late_frames`); a pause is not counted as a gap, a
-    dropped frame is (it leaves a gap in the recorded times): `estimated_missed_frames` includes
-    `dropped_frames` — do not add them.
+    dropped frame is (it leaves a gap in the recorded times). `dropped_frames` is an exact count;
+    `estimated_missed_frames` comes from the frame times and can be lower (with the camera, 2026-11-26: dropped 8
+    and 25, estimated missed 6 and 21). Read them separately.
     """
 
     def __init__(self, path: str | Path, source: Any, *, codec: str = "MJPG", fps: float | None = None,

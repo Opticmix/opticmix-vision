@@ -191,26 +191,27 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "opticmix-geom"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "opticmix-vision"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "jpeg-encoder",
  "serde_json",
  "v4l",
  "windows",
+ "windows-core",
  "zune-core",
  "zune-jpeg",
 ]
 
 [[package]]
 name = "opticmix-vision-py"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "opticmix-geom",
  "opticmix-vision",

@@ -17,8 +17,14 @@
 //! The field names and their meaning are the Python package's, so each reads the other's recordings: a
 //! recording made here plays in Python (`Device(DeviceConfig.recording(path))`), and a Python MJPG `.avi`
 //! plays here (`Device::open_recording`). Checked on files written from generated frames, with opencv-python
-//! 4.14 on Windows on the Python side. Run with the camera once (one PC, one camera, 2026-11-25): a 10 s
-//! recording of 881 frames, which Rust and Python played back as 881 frames.
+//! 4.14 on Windows on the Python side. Rust recording and playback on Windows: verified with the camera in two USB
+//! re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before
+//! release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and
+//! `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an
+//! external USB disk; cause not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413
+//! frames back with the same late and missed counts. Not verified: pausing, left and right by covering a lens, a
+//! direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped
+//! 0) was made with the capture code before 0.0.10.
 //!
 //! What this crate does not do that the Python package does: lossless recording (FFV1 `.mkv` — neither written
 //! nor played here), logging control changes (`note_control`), listing the installed calibration files (the JSON
@@ -492,8 +498,8 @@ fn info_and_controls(device: &mut Device) -> (Value, Option<Arc<Controls>>) {
 /// `Recorder(queue_frames=)`.
 ///
 /// `late_frames` / `estimated_missed_frames` are over the frames written, from their `host_ns` intervals; a pause
-/// is not a gap, a dropped frame is (it leaves a gap in the recorded times): `estimated_missed_frames` includes
-/// `dropped_frames` — do not add them. Not run with the camera.
+/// is not a gap, a dropped frame is (it leaves a gap in the recorded times). `dropped_frames` is an exact count;
+/// `estimated_missed_frames` comes from the frame times and can be lower (with the camera, one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, Rust `record_video`: dropped 8 and 25, estimated missed 6 and 21). Read them separately.
 pub struct Recorder {
     path: PathBuf,
     shared: Arc<Shared>,
@@ -710,8 +716,8 @@ impl Recorder {
         lock(&self.shared.files).stats.late
     }
 
-    /// Frames estimated missing between the frames written (the rule of `Device::estimated_missed_frames`); the
-    /// dropped frames are among them.
+    /// Frames estimated missing between the frames written (the rule of `Device::estimated_missed_frames`); it can
+    /// be lower than `dropped_frames`, an exact count.
     pub fn estimated_missed_frames(&self) -> u64 {
         lock(&self.shared.files).stats.missed
     }
@@ -965,9 +971,15 @@ fn read_csv(path: &Path) -> Result<Option<(Vec<u64>, Vec<DriverCell>)>> {
 /// These are the Python package's `Playback` controls (`pause`/`resume`, `status`), under Rust names.
 /// Without the CSV, frame times are frame number / the file's frame rate. Without the JSON, `info()` is `None`
 /// and the mode is the AVI header's. When the CSV and the video hold different numbers of frames (a recording
-/// that was not closed, a cut-off file), the smaller number is played. Played a recording made with the camera once
-/// (one PC, one camera, 2026-11-25: 881 frames, as Python read them); seeking, looping, pacing and pausing: generated
-/// recordings only.
+/// that was not closed, a cut-off file), the smaller number is played. Rust recording and playback on Windows:
+/// verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub,
+/// from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413
+/// frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14
+/// and 31 (files written to an external USB disk; cause not established); Rust `play_recording` and Python
+/// `play_recording.py` read 433 and 413 frames back with the same late and missed counts. Not verified: pausing,
+/// left and right by covering a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881
+/// frames, estimated missed 5, dropped 0) was made with the capture code before 0.0.10. Seeking, looping, pacing and
+/// pausing: generated recordings only.
 pub struct Playback {
     path: PathBuf,
     name: String,

@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::capture::{open_platform, Capture, DriverClock, DriverTimeSource, SampleInfo};
 use crate::config::{DeviceConfig, NegotiatedMode};
@@ -54,6 +54,9 @@ impl StereoFrame {
 /// `Device::read` skips an MJPG sample it cannot decode and reads the next one; this many undecodable samples
 /// in a row end the call with `SdkError::Device` instead, so a stream that stays broken is not swallowed.
 pub const MAX_UNDECODABLE_IN_A_ROW: u32 = 5;
+
+/// How long `Device::read` waits for a frame: the same 2 s as the Linux capture's fixed limit.
+pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(2);
 
 fn host_ns() -> u64 {
     #[cfg(test)]
@@ -139,8 +142,8 @@ pub struct Device {
 impl Device {
     /// Opens with this platform's capture backend. Check the negotiated mode with `mode()` — it can differ from the request.
     ///
-    /// Windows: initializes COM on the calling thread as multithreaded (MTA) and leaves it so — open from a
-    /// non-UI thread.
+    /// Windows: the camera is opened and read on a thread of its own (Media Foundation, COM initialized there), so
+    /// any thread may open it — the calling thread's COM is not touched.
     pub fn open(cfg: DeviceConfig) -> Result<Device> {
         cfg.validate()?;
         let cap = open_platform(&cfg)?;
@@ -152,8 +155,15 @@ impl Device {
     /// A frame's `index` is its number in the file, `host_ns` and the driver fields are the times recorded in the
     /// CSV (see `recording`). The config is the recording's: side by side, left eye first, the recorded mode,
     /// no stall check. `playback()` seeks, loops and paces. A recording has no controls (`controls()` gives
-    /// `SdkError::Unavailable`). Errors: `SdkError::Recording` (see `Playback::open`). Run with a camera recording
-    /// once (one PC, one camera, 2026-11-25: 881 frames, as Python read them).
+    /// `SdkError::Unavailable`). Errors: `SdkError::Recording` (see `Playback::open`). Rust recording and playback
+    /// on Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC,
+    /// two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds
+    /// 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped
+    /// by the write queue 14 and 31 (files written to an external USB disk; cause not established); Rust
+    /// `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same late and missed
+    /// counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a second unit. An
+    /// earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the capture code
+    /// before 0.0.10.
     pub fn open_recording(path: impl AsRef<std::path::Path>) -> Result<Device> {
         let p = crate::recording::Playback::open(path)?;
         let m = p.mode();
@@ -217,15 +227,16 @@ impl Device {
     /// MJPG bytes before the split, and the capture time. The bytes are as the capture backend gave them —
     /// nothing is checked or skipped here, and they do not count in `undecodable_frames`. The driver sequence
     /// number, where there is one, is still followed, so `driver_missed_frames` stays right when `read_raw` and
-    /// `read` are mixed.
+    /// `read` are mixed. Waits at most `DEFAULT_READ_TIMEOUT` (2 s), as `read()`: Windows then gives
+    /// `SdkError::Timeout` (before this limit, `read_raw` waited without one), Linux its fixed 2 s `SdkError::Device`.
     pub fn read_raw(&mut self) -> Result<(Vec<u8>, u64)> {
-        self.sample().map(|(b, t, _)| (b, t))
+        self.sample(Some(DEFAULT_READ_TIMEOUT)).map(|(b, t, _)| (b, t))
     }
 
     /// Every read goes through here, so a sample `read_raw` took or `read` skipped still counts in the sequence
     /// and in the frame statistics.
-    fn sample(&mut self) -> Result<(Vec<u8>, u64, SampleInfo)> {
-        let (b, info) = self.cap.read_sample()?;
+    fn sample(&mut self, timeout: Option<Duration>) -> Result<(Vec<u8>, u64, SampleInfo)> {
+        let (b, info) = self.cap.read_sample_timeout(timeout)?;
         // a recording's frames carry their recorded time, and its statistics describe the recording
         let t = match self.cap.playback() {
             Some(p) => {
@@ -256,14 +267,27 @@ impl Device {
     /// row give `SdkError::Device`. A skipped sample takes no `index` and is not seen by the stall check,
     /// which compares delivered frames only. `host_ns` and the driver fields are those of the sample delivered.
     ///
-    /// On Windows a read has no timeout: if the camera stops sending samples, `read()` does not return.
+    /// Waits at most `DEFAULT_READ_TIMEOUT` (2 s): `read_timeout(DEFAULT_READ_TIMEOUT)`.
     ///
-    /// Not skipped: a read failure (timeout, unplugged camera) and a stall (`stall_frames`) give
-    /// `SdkError::Device` at once; a decoded frame the layout cannot split gives `SdkError::InvalidValue`.
+    /// Not skipped: a read failure (unplugged camera) and a stall (`stall_frames`) give `SdkError::Device` at once, a
+    /// timeout `SdkError::Timeout` (Windows) or `SdkError::Device` (Linux); a decoded frame the layout cannot split
+    /// gives `SdkError::InvalidValue`.
     pub fn read(&mut self) -> Result<StereoFrame> {
+        self.read_timeout(DEFAULT_READ_TIMEOUT)
+    }
+
+    /// `read()` that waits at most `timeout` in all — skipped undecodable samples included — and then gives
+    /// `SdkError::Timeout`. The device stays open: the sample it asked for is the next read's when it comes.
+    ///
+    /// Windows (Media Foundation) applies `timeout`. Linux (V4L2) keeps its own fixed limit: no frame for 2 s gives
+    /// `SdkError::Device`, and the device must be reopened. Your own `Capture` applies it if it implements
+    /// `Capture::read_sample_timeout`. A `timeout` too large to add to now is no limit.
+    pub fn read_timeout(&mut self, timeout: Duration) -> Result<StereoFrame> {
+        let deadline = Instant::now().checked_add(timeout);
         let mut bad = 0;
         let (g, t, info) = loop {
-            let (b, t, info) = self.sample()?;
+            let left = deadline.map(|d| d.saturating_duration_since(Instant::now()));
+            let (b, t, info) = self.sample(left)?;
             match decode_mjpg_gray(&b) {
                 Ok(g) => break (g, t, info),
                 Err(e) => {
@@ -889,6 +913,63 @@ mod tests {
     fn the_device_name_comes_from_the_capture_backend() {
         let d = Device::open_with(cfg(), Box::new(FakeCapture::new(vec![], 16, 8))).unwrap();
         assert_eq!(d.device_name(), "fake");
+    }
+
+    /// A capture that hands out one sample per read and keeps the time limit each read was given; with none left it
+    /// times out, as the Media Foundation capture does.
+    struct Timed {
+        samples: VecDeque<Vec<u8>>,
+        given: Arc<std::sync::Mutex<Vec<Option<Duration>>>>,
+    }
+
+    impl Capture for Timed {
+        fn mode(&self) -> NegotiatedMode {
+            FakeCapture::new(vec![], 16, 8).mode
+        }
+        fn device_name(&self) -> &str {
+            "timed"
+        }
+        fn read_jpeg(&mut self) -> Result<Vec<u8>> {
+            unreachable!("Device reads through read_sample_timeout")
+        }
+        fn read_sample_timeout(&mut self, timeout: Option<Duration>) -> Result<(Vec<u8>, SampleInfo)> {
+            self.given.lock().unwrap().push(timeout);
+            let b = self.samples.pop_front().ok_or_else(|| SdkError::Timeout("timed: no frame".into()))?;
+            Ok((b, SampleInfo::default()))
+        }
+        fn controls_backend(&self) -> Result<Box<dyn crate::backend::Backend>> {
+            Err(SdkError::Unavailable("none".into()))
+        }
+    }
+
+    #[test]
+    fn a_read_waits_at_most_its_timeout_for_the_whole_call() {
+        let given = Arc::default();
+        let samples = vec![sbs(10, 20), no_soi(), sbs(30, 40), sbs(50, 60)].into();
+        let mut d = Device::open_with(cfg(), Box::new(Timed { samples, given: Arc::clone(&given) })).unwrap();
+        d.read().unwrap();
+        d.read_timeout(Duration::from_millis(300)).unwrap(); // an undecodable sample, then a frame: two waits
+        d.read_timeout(Duration::MAX).unwrap(); // no deadline to compute: no limit
+        let e = d.read_timeout(Duration::from_millis(50)).unwrap_err();
+        assert_eq!(e, SdkError::Timeout("timed: no frame".into()));
+        assert_eq!(d.undecodable_frames(), 1, "a timeout is not an undecodable sample");
+        let g = given.lock().unwrap().clone();
+        let within = |t: Option<Duration>, ms: u64| t.is_some_and(|t| t <= Duration::from_millis(ms) && t > Duration::from_millis(ms) / 2);
+        assert!(within(g[0], DEFAULT_READ_TIMEOUT.as_millis() as u64), "read() = read_timeout(DEFAULT_READ_TIMEOUT): {g:?}");
+        assert!(within(g[1], 300) && within(g[2], 300) && g[2] <= g[1], "the second wait gets what is left: {g:?}");
+        assert_eq!(g[3], None);
+        assert!(within(g[4], 50), "{g:?}");
+        assert_eq!(DEFAULT_READ_TIMEOUT, Duration::from_secs(2), "the Linux capture's fixed limit (v4l2.rs)");
+    }
+
+    #[test]
+    fn read_raw_waits_at_most_the_default_limit_too() {
+        let given = Arc::default();
+        let samples = vec![sbs(10, 20)].into();
+        let mut d = Device::open_with(cfg(), Box::new(Timed { samples, given: Arc::clone(&given) })).unwrap();
+        d.read_raw().unwrap();
+        assert_eq!(d.read_raw().unwrap_err(), SdkError::Timeout("timed: no frame".into()));
+        assert_eq!(*given.lock().unwrap(), [Some(DEFAULT_READ_TIMEOUT); 2], "read_raw waits as long as read()");
     }
 
     #[test]
