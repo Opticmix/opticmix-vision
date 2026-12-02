@@ -4,7 +4,8 @@ Rows are built from controls.describe(): integer with a range -> slider, boolean
 integer without a range -> value only (no made-up slider). Controls with no effect on a monochrome sensor go
 in a collapsed group at the bottom.
 While dragging, a slider only shows the value and writes **once on release (mouse or arrow keys)**. The write
-gap is 12 ms (2026-09-28), so writing on every drag step would turn one drag into dozens of writes.
+gap is 50 ms (vendor minimum 12 ms between exposure commands, 2026-09-28; 50 ms from 2026-12-02), so writing on every drag step would turn one
+drag into many writes.
 Writes do not wait: if the guard delays one, 'applying in N s' appears under the value; if the driver refuses it,
 red text; if the driver accepted it but the camera did not keep the value, orange 'camera kept N' and the widget
 goes back to the camera's actual value. 'Writes this session' at the bottom of the window is the write total for

@@ -1,0 +1,28 @@
+# Experimental: built and tested without the camera only. Replay of generated frames reached about 90 messages/s
+# (about 8 before weevia_ros passed image data as array.array); apt's numpy 1.21 and OpenCV 4.5 are older than the
+# SDK requires (numpy>=1.24, opencv-python>=4.14). Not run with the camera.
+#
+# weevia_ros on ROS 2 Humble (Ubuntu 22.04). Build from the ros2/ folder:
+#   docker build -f docker/Dockerfile.humble -t weevia-ros:humble .
+# Running it with the camera: ../README.md, "Docker".
+FROM ros:humble-ros-base
+
+# The package's dependencies from its package.xml (rosdep), without apt's recommended extras.
+COPY weevia_ros /ws/src/weevia_ros
+RUN echo 'APT::Install-Recommends "0";' > /etc/apt/apt.conf.d/99-no-recommends \
+ && apt-get update \
+ && apt-get install -y python3-pip \
+ && rosdep update --rosdistro "$ROS_DISTRO" \
+ && rosdep install -y --from-paths /ws/src --ignore-src \
+ && rm -rf /var/lib/apt/lists/*
+
+# The SDK from PyPI without its pip dependencies, so that ROS keeps apt's numpy and OpenCV.
+# (pip on Ubuntu 22.04 has no --break-system-packages and does not need it.)
+ARG OPTICMIX_VISION_VERSION=0.0.10
+RUN pip3 install --no-cache-dir --no-deps "opticmix-vision==${OPTICMIX_VISION_VERSION}"
+
+WORKDIR /ws
+RUN . /opt/ros/$ROS_DISTRO/setup.sh && colcon build
+
+ENTRYPOINT ["/bin/bash", "-c", "source /ws/install/setup.bash && exec \"$@\"", "--"]
+CMD ["ros2", "launch", "weevia_ros", "camera.launch.py"]

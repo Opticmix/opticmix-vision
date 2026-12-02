@@ -81,7 +81,7 @@ def test_exposure_keys_say_why_they_do_nothing_while_auto_exposure_is_on():
 
 
 def test_holding_a_key_writes_once_after_the_presses_stop():
-    """쓰기 간격 12 ms(2026-09-28)에서는 키 반복(초당 ~30회)이 그대로 쓰기가 된다 — 멈춘 뒤 누적값으로 한 번."""
+    """쓰기 간격 50 ms(2026-12-02, 그전 12 ms)에서도 키 반복(초당 ~30회)이 그대로 쓰기가 된다 — 멈춘 뒤 누적값으로 한 번."""
     src = SyntheticStereoSource(eye_size=(64, 32))
     st = ViewerState()
     be = src._sim
@@ -704,6 +704,7 @@ def test_a_preset_loaded_just_before_quitting_with_a_slow_driver_is_still_in_the
 
 def test_cli_preset_loads_before_the_first_frame_and_logs_the_result(store, capsys, monkeypatch):
     from opticmix_vision import viewer
+    monkeypatch.setattr(viewer.sys, "platform", "win32")                 # Linux: read-only, --preset refused
     src = SyntheticStereoSource(eye_size=(64, 32))
     ViewerState(preset_name="bench").handle_key(ord("n"), src)
     _edit_preset(store / "bench.json", lambda d: d["controls"]["gain"].update(value=40))
@@ -716,9 +717,19 @@ def test_cli_preset_loads_before_the_first_frame_and_logs_the_result(store, caps
     assert cam._sim.writes == [("gain", 40, None)]
 
 
-def test_cli_names_the_folder_when_the_preset_is_missing_and_opens_nothing(store, capsys, monkeypatch):
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_cli_names_the_folder_when_the_preset_is_missing_and_opens_nothing(store, capsys, monkeypatch, platform):
     from opticmix_vision import viewer
+    monkeypatch.setattr(viewer.sys, "platform", platform)
     monkeypatch.setattr(viewer, "_open_source", lambda a: (_ for _ in ()).throw(AssertionError("opened")))
+    if platform == "linux":                       # read-only there: every --preset is refused before it is looked up
+        for argv in (["--synthetic", "--headless", "--preset", "nope"], ["--synthetic", "--headless", "--preset",
+                     "defaults"], ["--recording", "x.avi", "--headless", "--preset", "nope"]):
+            assert main(argv) == 2
+            err = capsys.readouterr().err
+            assert "[viewer] read-only: --preset not written (it writes camera controls)" in err
+            assert "No preset named" not in err and "is not loaded at startup" not in err
+        return
     assert main(["--synthetic", "--headless", "--preset", "nope"]) == 2
     assert f"No preset named 'nope' in {store}" in capsys.readouterr().err
     assert main(["--synthetic", "--headless", "--preset", "defaults"]) == 2
@@ -1534,3 +1545,91 @@ def test_p_and_P_on_linux_say_the_camera_defaults_are_shown_not_written(store):
     st.handle_key(ord("P"), src)
     assert st.messages[-1] == f"preset defaults: {DEFAULTS_NOT_WRITTEN}"
     assert len(src._sim.writes) == w0
+
+
+# ---------------------------------------------------------------- read-only (--read-only, Linux default) ----
+
+_WRITE_METHODS = ("set", "set_many", "reset_to_defaults", "load_preset", "restore")
+_EVERY_KEY = [*range(256), *map(ord, "pPlLeEgGaA")]   # every key code; then p (choose) before P (load) and the write keys
+
+
+def _spy_writes(monkeypatch, src) -> list[str]:
+    """Every call that can write a camera control: the Controls write methods and the source's set_prop."""
+    calls: list[str] = []
+    for name in _WRITE_METHODS:
+        real = getattr(src.controls, name)
+        monkeypatch.setattr(src.controls, name, lambda *a, _n=name, _r=real, **k: calls.append(_n) or _r(*a, **k))
+    real_sp = src.set_prop
+    monkeypatch.setattr(src, "set_prop", lambda *a, _r=real_sp: calls.append("set_prop") or _r(*a))
+    return calls
+
+
+def test_read_only_calls_no_write_for_any_key(store, monkeypatch):
+    src = SyntheticStereoSource(eye_size=(64, 32))
+    ViewerState(preset_name="bench").handle_key(ord("n"), src)     # a preset P could load
+    _set(src, gain=100)
+    calls, w0 = _spy_writes(monkeypatch, src), len(src._sim.writes)
+    st = ViewerState(read_only=True)
+    for t, key in enumerate(_EVERY_KEY):
+        st.handle_key(key, src, now=float(t))
+        st.commit(src, now=float(t) + 10)                           # past SETTLE_S: a waiting change would be written
+    st.commit(src, force=True)
+    src.controls.flush(timeout=5)
+    assert calls == [] and len(src._sim.writes) == w0
+    assert "read-only: l not written (no camera control is written)" in st.messages
+    assert "read-only: P not written (no camera control is written)" in st.messages
+    assert any(m.startswith("preset bench") and "P loads" in m for m in st.messages)   # p still shows the plan
+
+
+def test_read_only_calls_no_set_prop_on_a_source_without_controls():
+    from types import SimpleNamespace
+    calls: list[str] = []
+    src = SimpleNamespace(controls=None, get_prop=lambda p: 10.0, set_prop=lambda p, v: calls.append(p) or True)
+    st = ViewerState(read_only=True)
+    for key in _EVERY_KEY:
+        st.handle_key(key, src)
+        st.commit(src, force=True)
+    assert calls == []
+    off = ViewerState()                                            # the same keys without read-only do write
+    for key in map(ord, "lLa"):
+        off.handle_key(key, src)
+    assert calls == ["CAP_PROP_BACKLIGHT", "CAP_PROP_BACKLIGHT", "CAP_PROP_AUTO_EXPOSURE"]
+
+
+def test_read_only_keeps_the_keys_that_write_no_control(tmp_path: Path):
+    src = SyntheticStereoSource(eye_size=(64, 32))
+    st = ViewerState(read_only=True)
+    assert [st.handle_key(ord(k), src) for k in "svq"] == ["save", "record", "quit"]
+    assert st.handle_key(27, src) == "quit"
+    st.handle_key(ord("h"), src)
+    assert st.show_help
+    frame = src.read()
+    texts = __import__("opticmix_vision.viewer", fromlist=["_overlay"])._overlay(frame, src, st, None, 90.0, frame.left, [])
+    assert texts[0].endswith("READ-ONLY") and "READ-ONLY: l/L e/E g/G a P are not written" in " ".join(texts)
+    r = run_viewer(SyntheticStereoSource(eye_size=(64, 32), realtime=False), headless=True, out_dir=tmp_path,
+                   key_feed=[ord("s"), ord("q")], state=ViewerState(read_only=True))
+    assert r["saved"] == 1
+
+
+@pytest.mark.parametrize("platform,argv,want", [
+    ("linux", [], True), ("win32", [], False), ("win32", ["--read-only"], True), ("linux", ["--read-only"], True)])
+def test_read_only_is_the_default_on_linux_only(monkeypatch, capsys, platform, argv, want):
+    import sys
+    from opticmix_vision import viewer
+    got = {}
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(viewer, "run_viewer", lambda src, **kw: got.update(kw) or {"frames": 0, "saved": 0, "fps": 0.0,
+                                                                                   "last_error": ""})
+    assert main(["--synthetic", "--headless", "--frames", "1", *argv]) == 0
+    assert got["state"].read_only is want
+    assert ("[viewer] read-only: camera controls are not written" in capsys.readouterr().out) is want
+
+
+def test_read_only_refuses_preset_before_opening(monkeypatch, capsys):
+    import sys
+    from opticmix_vision import viewer
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(viewer, "_open_source", lambda a: pytest.fail("opened"))
+    assert main(["--synthetic", "--headless", "--preset", "bench"]) == 2
+    assert "read-only: --preset not written" in capsys.readouterr().err
+

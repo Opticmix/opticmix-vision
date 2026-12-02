@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.0.11 — 2026-12-02
+
+### Changed
+
+- Rust: `Recorder::create_with_queue` (and the Rust `record_video` example) encodes the queued frames on several
+  encoding threads (one less than the processors, 1 to 4), and one writing thread appends them to the files in the
+  order `write` took them — the files are those `create` writes from the same frames (the crate's tests, without a
+  camera). Before, one writing thread encoded and wrote. The Rust recording figures measured with the camera on
+  Windows were measured with the single encoding thread before this change; not re-measured with the camera yet.
+  The Python `Recorder` is unchanged.
+- Camera control writes are now spaced at least 50 ms apart by default (was 12 ms): `VENDOR_MIN_COMMAND_GAP_S`,
+  `GROUP_MIN_INTERVAL_S["exposure"]` and `GLOBAL_MIN_GAP_S` are `0.050` in Python, and the Rust
+  `spec::VENDOR_MIN_COMMAND_GAP_S` is `0.050`. The camera vendor's stated minimum between exposure commands is 12 ms;
+  50 ms leaves margin and is used for every control. Names are unchanged. Not run with the camera.
+
+### Added
+
+- Viewer: `--read-only` (`python -m opticmix_vision.viewer`; `ViewerState(read_only=True)`)
+  writes no camera control. Only `q`/`Esc`, `s`, `v`, `n`, `p`, `c`, `h` and the playback keys act; every other
+  key — `l`/`L`, `e`/`E`, `g`/`G`, `a`, `P`, and any key added later — is refused in one check before a control is
+  touched, with `read-only: <key> not written` on screen and in the console. `--preset` is refused (exit code 2,
+  before the camera is opened). The top line shows `READ-ONLY`. On Linux the viewer is always read-only (writing
+  camera controls is not supported there); Windows is unchanged unless `--read-only` is given. Run without a camera
+  only (simulated controls); not run with the camera yet.
+- Rust: `Controls::load_preset(path, force, include_mono, timeout)` applies a preset — Python's
+  `Controls.load_preset`: the whole preset is checked first (the errors of `plan_preset`, nothing written), then one
+  `set_many` of what differs and up to `timeout` seconds for the results. It returns `presets::PresetLoad`
+  (`results` with read-back and `kept()`, `unchanged`, `left_out`, `skipped_mono`, `ok()`). On a preset file either
+  SDK saved and the same simulated controls it writes the same controls in the same order with the same values as
+  the Python package (an internal test of the crate runs both); Rust writes in the camera's control order, Python in the
+  file's. The Rust example `presets` gains `-- --load FILE`. Loading writes several controls
+  at once — write once at startup. Run without a camera only (simulated controls); writing presets with the Rust
+  crate has not been run with the camera.
+- Example `lerobot_record.py`: both eyes into a LeRobot dataset (format v3.0; checked with lerobot 0.7.0), one
+  episode, through the official `lerobot` package (needs `lerobot`). Not run with the camera yet: checked only by
+  converting recordings (generated recordings in the tests, with lerobot 0.7.0). Whether it keeps up with the
+  camera's 90 fps has not been checked; to keep every frame, record with `record_video.py` first and convert the
+  recording with `--recording`.
+- Linux: the README section "Linux permissions" (opening the camera without `sudo`) and the udev rule file
+  `linux/99-opticmix-weevia.rules`, which gives the Weevia S1 only (the USB IDs `1d6b:0200` together with a V4L2
+  name containing `WN Dual Camera`) the group `video` and mode 0660. The rule was checked without the camera:
+  `udevadm test` (systemd 259, Ubuntu 26.04.1) on a made-up sysfs tree laid out like the camera's applied its group
+  and mode, and did not apply them when the V4L2 name or the USB product ID differed.
+- ROS 2 package (still experimental, `ros2/` in the repository): `docker/Dockerfile.jazzy` and
+  `docker/Dockerfile.humble`, and the README sections "Linux permissions" and "Docker". The nodes pass image data
+  as an `array.array` (on Humble, replaying generated frames reached about 8 messages/s before this change). Without
+  the camera both images built and passed `colcon test`; not run with the camera: these two images.
+
 ## 0.0.10 — 2026-12-01
 
 ### Changed

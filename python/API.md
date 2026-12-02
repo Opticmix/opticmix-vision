@@ -1,6 +1,6 @@
 # opticmix-vision API reference
 
-Reference for the public Python API of `opticmix_vision` 0.0.10. It lists every
+Reference for the public Python API of `opticmix_vision` 0.0.11. It lists every
 public name, with its signature as `inspect.signature` reports it. What has been
 run against the camera, and on which platform, is stated in [README.md](README.md)
 and not repeated here.
@@ -38,7 +38,7 @@ works. `opticmix_vision.__all__`:
 
 | Name | Defined in |
 |---|---|
-| `__version__` | package — the version string, `"0.0.10"` |
+| `__version__` | package — the version string, `"0.0.11"` |
 | `Device`, `DeviceConfig`, `DeviceError`, `EndOfRecording`, `NegotiatedMode`, `StereoFrame`, `split_stereo`, `LAYOUTS`, `LR_ORDERS` | [`opticmix_vision.device`](#opticmix_visiondevice) |
 | `LedControl`, `LedControlUnavailable`, `DEFAULT_LED_PROP` | [`opticmix_vision.led`](#opticmix_visionled) |
 | `Controls`, `ControlInfo`, `WriteResult`, `ControlsUnavailable`, `ControlStateError`, `CONTROLS`, `write_counts`, `reset_write_counts` | [`opticmix_vision.controls`](#opticmix_visioncontrols) |
@@ -961,16 +961,17 @@ Releases the backend.
 
 ### `VENDOR_MIN_COMMAND_GAP_S`
 
-`0.012` — seconds; the base spacing used by the guard constants below.
+`0.050` — seconds; the base spacing used by the guard constants below (the camera vendor's stated minimum between
+exposure commands is 12 ms; 50 ms leaves margin).
 
 ### `GROUP_MIN_INTERVAL_S`
 
-`{"exposure": 0.012}` — minimum seconds between consecutive writes to the same
+`{"exposure": 0.050}` — minimum seconds between consecutive writes to the same
 group.
 
 ### `GLOBAL_MIN_GAP_S`
 
-`0.012` — minimum seconds between any two writes.
+`0.050` — minimum seconds between any two writes.
 
 ### `WARN_AFTER_TOTAL`
 
@@ -1834,13 +1835,19 @@ saves the same files in the same folder — `store_dir()`, `preset_path()`,
 `Controls::plan_preset()`, whose `changes` are what `plan_preset()` returns here,
 with `unchanged`, `left_out` and `skipped_mono` as in `PresetLoad` — with the same
 checks and messages (`SdkError::Preset` for `PresetError`, `SdkError::PresetModel`
-for `PresetModelError`); `Controls::model()` is `Controls.model`. Differences: Rust
-lists controls in the camera's control order, Python in the file's (the files both
-write are in that order); a file it cannot read is `SdkError::Preset` (here
-`OSError`), and for a file that is not JSON the parser's words differ. Applying a
-preset to the camera is not in the Rust crate yet (Python: `presets load`). Run
-without a camera only (simulated controls, preset files written by the Python
-package); not run with the camera.
+for `PresetModelError`); `Controls::model()` is `Controls.model`.
+`Controls::load_preset(path, force, include_mono, timeout)` is `load_preset()`:
+one `set_many` of what differs, then up to `timeout` seconds for the results
+(`None`: until done; here the default is 10), returning `presets::PresetLoad`
+(`results`, `unchanged`, `left_out`, `skipped_mono`, `ok()`) — on a preset file
+either SDK saved and the same simulated controls it writes the same controls in
+the same order with the same values (an internal test of the crate runs both). Differences: Rust lists
+and writes controls in the camera's control order, Python in the file's (the
+files both write are in that order); a file it cannot read is `SdkError::Preset`
+(here `OSError`), and for a file that is not JSON the parser's words differ.
+Loading writes several controls at once — see README, "Camera controls": write
+once at startup. `load_preset`: run without a camera only (simulated controls);
+writing presets with the Rust crate has not been run with the camera.
 
 A preset file:
 
@@ -2111,7 +2118,7 @@ command uses, usable on their own (with a window, or headless).
 calibration lines and messages wrap the same way):
 `q/ESC quit | s save | v record | l/L LED -/+ | e/E exposure -/+ | g/G gain -/+ | a auto-exposure | n save preset | p/P choose/load preset or defaults | c calibration file | recording: space pause ,/. step [/] -/+1 s -/+ speed | LED/exp/gain line: as opened + viewer's writes | h help`.
 
-### `ViewerState(led_step: float = 8.0, exposure_step: float = 1.0, gain_step: float = 8.0, saved: int = 0, show_help: bool = False, key_help: str = "q/ESC quit | s save | v record | l/L LED -/+ | e/E exposure -/+ | g/G gain -/+ | a auto-exposure | n save preset | p/P choose/load preset or defaults | c calibration file | recording: space pause ,/. step [/] -/+1 s -/+ speed | LED/exp/gain line: as opened + viewer's writes | h help", last_error: str = "", messages: list[str] = <factory>, saturation_level: int = 255, preset_name: str | None = None)`
+### `ViewerState(led_step: float = 8.0, exposure_step: float = 1.0, gain_step: float = 8.0, saved: int = 0, show_help: bool = False, key_help: str = "q/ESC quit | s save | v record | l/L LED -/+ | e/E exposure -/+ | g/G gain -/+ | a auto-exposure | n save preset | p/P choose/load preset or defaults | c calibration file | recording: space pause ,/. step [/] -/+1 s -/+ speed | LED/exp/gain line: as opened + viewer's writes | h help", last_error: str = "", messages: list[str] = <factory>, saturation_level: int = 255, preset_name: str | None = None, read_only: bool = False)`
 
 Key-handling state (dataclass). The `*_step` fields set how far one key press moves
 the illuminator, exposure and gain. `saved` counts saved pairs, `messages` collects
@@ -2119,6 +2126,9 @@ status lines, `last_error` keeps the last error. While a key is held, only the
 target value changes; it is written once after the keys have been quiet for 0.6 s.
 A key goes on from the value the overlay shows (read once, then the viewer's own
 writes), not from a fresh read of the camera.
+`read_only`: `handle_key` lets only the keys that write no camera control through (the
+`--read-only` list); any other key is refused before a control is touched (default `False`; the command line
+sets it on Linux and with `--read-only`). Run without a camera only.
 `saturation_level`: the overlay counts pixel values at this level or above as
 saturated. `preset_name`: the name `n` saves under (`None`: `viewer_<time>`).
 Preset messages are also printed (`[viewer] ...`; errors to stderr).
@@ -2304,6 +2314,7 @@ usage: python -m opticmix_vision.viewer [-h] [--synthetic]
                                         [--preset NAME|FILE]
                                         [--preset-name NAME]
                                         [--saturation-level N]
+                                        [--read-only]
 ```
 
 | Option | Default | Meaning |
@@ -2326,6 +2337,7 @@ usage: python -m opticmix_vision.viewer [-h] [--synthetic]
 | `--preset NAME\|FILE` | none | before the first frame, load this preset (a name from `python -m opticmix_vision.presets list`, or a file): what it changes is printed, then written in one `set_many()`. A preset from another model is not loaded at start; `P` loads it. A missing preset, or `defaults` (the presets command's built-in), exits with code 2 before the camera is opened. Not with `--recording` |
 | `--preset-name NAME` | `viewer_<time>` | the name `n` saves under; an existing preset is not replaced |
 | `--saturation-level N` | `255` | the overlay counts pixel values at `N` or above (1–255) as saturated |
+| `--read-only` | off on Windows; **on on Linux** | write no camera control: only `q`/`Esc`, `s`, `v`, `n`, `p`, `c`, `h` and the playback keys act; every other key (`l`/`L`, `e`/`E`, `g`/`G`, `a`, `P`, and any key added later) is refused before it reaches the controls, with `read-only: <key> not written` on screen and in the console; `--preset` exits with code 2 before the camera is opened. The top line shows `READ-ONLY`. On Linux it is always on (writing camera controls is not supported there; there is no option to turn it off). From 0.0.11 (not in 0.0.10). Run without a camera only (simulated controls); not run with the camera yet |
 
 Keys: `q`/`Esc` quit, `s` save left/right PNG, `v` start/stop recording,
 `l`/`L` LED −/+, `e`/`E`

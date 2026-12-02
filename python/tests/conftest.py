@@ -14,7 +14,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _fast_control_guard(monkeypatch):
-    """제품 기본 간격(12 ms)도 테스트마다 쌓이면 느려진다. 간격을 재는 테스트는 자기 값을 다시 넣는다."""
+    """제품 기본 간격(50 ms)도 테스트마다 쌓이면 느려진다. 간격을 재는 테스트는 자기 값을 다시 넣는다."""
     try:
         from opticmix_vision import controls
     except ImportError:          # controls.py 가 생기기 전

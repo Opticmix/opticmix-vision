@@ -1,0 +1,23 @@
+# weevia_ros on ROS 2 Jazzy (Ubuntu 24.04). Build from the ros2/ folder:
+#   docker build -f docker/Dockerfile.jazzy -t weevia-ros:jazzy .
+# Running it with the camera: ../README.md, "Docker".
+FROM ros:jazzy-ros-base
+
+# The package's dependencies from its package.xml (rosdep), without apt's recommended extras.
+COPY weevia_ros /ws/src/weevia_ros
+RUN echo 'APT::Install-Recommends "0";' > /etc/apt/apt.conf.d/99-no-recommends \
+ && apt-get update \
+ && apt-get install -y python3-pip \
+ && rosdep update --rosdistro "$ROS_DISTRO" \
+ && rosdep install -y --from-paths /ws/src --ignore-src \
+ && rm -rf /var/lib/apt/lists/*
+
+# The SDK from PyPI without its pip dependencies, so that ROS keeps apt's numpy and OpenCV.
+ARG OPTICMIX_VISION_VERSION=0.0.10
+RUN pip3 install --no-cache-dir --break-system-packages --no-deps "opticmix-vision==${OPTICMIX_VISION_VERSION}"
+
+WORKDIR /ws
+RUN . /opt/ros/$ROS_DISTRO/setup.sh && colcon build
+
+ENTRYPOINT ["/bin/bash", "-c", "source /ws/install/setup.bash && exec \"$@\"", "--"]
+CMD ["ros2", "launch", "weevia_ros", "camera.launch.py"]

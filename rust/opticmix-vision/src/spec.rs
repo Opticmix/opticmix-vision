@@ -239,8 +239,10 @@ pub const FLAG_MANUAL: i32 = 2;
 
 // --- 가드 기본값 -------------------------------------------------------------------------------
 
-/// Vendor advice (2026-09-28): at least 12 ms between exposure commands. There is no vendor figure for other controls, so the same gap is used.
-pub const VENDOR_MIN_COMMAND_GAP_S: f64 = 0.012;
+/// Vendor minimum (2026-09-28): at least 12 ms between exposure commands. On 2026-12-02 the user asked for more
+/// margin, so the default is 50 ms; the name is kept for compatibility although the value is no longer the vendor
+/// figure. There is no vendor figure for other controls, so the same gap is used.
+pub const VENDOR_MIN_COMMAND_GAP_S: f64 = 0.050;
 /// Warn when this process's write total reaches this number and every this-many writes after.
 pub const WARN_AFTER_TOTAL: u64 = 3;
 
@@ -397,7 +399,7 @@ mod tests {
 
     #[test]
     fn vendor_spacing_and_warning_constants() {
-        assert_eq!(VENDOR_MIN_COMMAND_GAP_S, 0.012);
+        assert_eq!(VENDOR_MIN_COMMAND_GAP_S, 0.050);
         assert_eq!(WARN_AFTER_TOTAL, 3);
         assert_eq!((FLAG_AUTO, FLAG_MANUAL), (1, 2));
     }

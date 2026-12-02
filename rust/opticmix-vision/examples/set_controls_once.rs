@@ -9,7 +9,7 @@
 //! Writing is risky on this camera. On the units we have tested, a control write has occasionally been
 //! followed by one eye's stream stopping until the USB cable was re-inserted. Every write goes through one
 //! guard in this crate — equal values are skipped, requests close together collapse to the latest value,
-//! writes are spaced at least 12 ms apart — but the guard does not make writes safe. So: write once, at
+//! writes are spaced at least 50 ms apart — but the guard does not make writes safe. So: write once, at
 //! startup, and not in a loop. This example makes one `set_many` call and does not restore the old values
 //! afterwards (that would be another write).
 //!

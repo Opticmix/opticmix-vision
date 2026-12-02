@@ -9,14 +9,14 @@
 //! ```
 //!
 //! Run it with `--release`: a debug build encodes and decodes each frame many times slower. The frames are
-//! encoded on a writing thread (`Recorder::create_with_queue`, a queue of `--queue-frames` frames, default 64;
-//! the Python example's default is 0), so a read does not wait for the encoder. A frame that finds the queue full
-//! is dropped and counted. When reading or encoding is too slow, the late, estimated missed and dropped frames on
-//! the last line go up (the estimate from host times can be lower than the exact dropped count). The recorder does
-//! not replace a recording: give a new `--out` each run. `--synthetic` gives generated frames, not measured data.
+//! encoded on several encoding threads and written in order on one writing thread (`Recorder::create_with_queue`, a
+//! queue of `--queue-frames` frames, default 64; the Python example's default is 0), so a read does not wait for
+//! the encoder. A frame that finds the queue full is dropped and counted. When reading or encoding is too slow,
+//! the late, estimated missed and dropped frames on the last line go up (the estimate from host times can be lower
+//! than the exact dropped count). The recorder does not replace a recording: give a new `--out` each run. `--synthetic` gives generated frames, not measured data.
 //!
 //! Output of `cargo run --release --features test-support --example record_video -- --synthetic --seconds 3
-//! --out run1.avi` on one PC (Windows 11, 2026-11-25; generated frames, not the camera — other PCs and the
+//! --out run1.avi` on one PC (Windows 11, 2026-11-25, before the encoding threads were added; generated frames, not the camera — other PCs and the
 //! camera give other numbers):
 //!
 //! ```text
@@ -62,7 +62,7 @@ fn run(synthetic: bool, seconds: f64, queue: usize, out: PathBuf) -> Result<(), 
     let end = Instant::now() + Duration::from_secs_f64(seconds);
     while Instant::now() < end {
         let frame = cam.read()?;
-        rec.write(&frame)?; // with a queue: hands the frame to the writing thread and returns
+        rec.write(&frame)?; // with a queue: hands the frame to the writing threads and returns
     }
     rec.close()?; // writes the frames still queued
     println!(

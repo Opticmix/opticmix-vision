@@ -1,6 +1,8 @@
 """numpy ↔ sensor_msgs, dict → CameraInfo. 노드들이 같이 쓴다."""
 from __future__ import annotations
 
+import array
+
 import numpy as np
 from sensor_msgs.msg import CameraInfo, Image
 
@@ -10,7 +12,11 @@ def to_image(arr: np.ndarray, stamp, frame_id: str) -> Image:
     m.header.stamp, m.header.frame_id = stamp, frame_id
     m.height, m.width = int(arr.shape[0]), int(arr.shape[1])
     m.encoding, m.is_bigendian, m.step = "mono8", 0, int(arr.shape[1])
-    m.data = np.ascontiguousarray(arr).tobytes()
+    # array.array('B'): Humble's generated setter checks any other sequence byte by byte (about 100 ms for one
+    # 1600x800 frame); an array.array of type code 'B' is taken as it is in Humble and Jazzy.
+    data = array.array("B")
+    data.frombytes(np.ascontiguousarray(arr).tobytes())
+    m.data = data
     return m
 
 

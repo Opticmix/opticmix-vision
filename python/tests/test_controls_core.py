@@ -78,7 +78,7 @@ def test_guard_state_counts_and_spacing(monkeypatch):
 
 
 def test_default_spacing_is_the_vendor_minimum_between_exposure_commands():
-    """벤더 권고 12 ms(2026-09-28). 바꾸려면 근거와 함께 이 테스트도 바꾼다.
+    """벤더 최소 12 ms(2026-09-28), 2026-12-02 사용자 지시로 여유를 둬 50 ms. 바꾸려면 근거와 함께 이 테스트도 바꾼다.
     conftest 가 매 테스트 간격을 덮어쓰므로 파일을 새로 로드해서 실제 기본값을 본다."""
     import importlib.util
     import sys
@@ -88,6 +88,6 @@ def test_default_spacing_is_the_vendor_minimum_between_exposure_commands():
         spec.loader.exec_module(m)
     finally:
         sys.modules.pop(spec.name, None)
-    assert m.VENDOR_MIN_COMMAND_GAP_S == 0.012
+    assert m.VENDOR_MIN_COMMAND_GAP_S == 0.050
     assert m.GROUP_MIN_INTERVAL_S == {"exposure": m.VENDOR_MIN_COMMAND_GAP_S}
     assert m.GLOBAL_MIN_GAP_S == m.VENDOR_MIN_COMMAND_GAP_S

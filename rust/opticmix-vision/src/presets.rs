@@ -1,7 +1,8 @@
 //! Control presets, by the rules of the Python package's `opticmix_vision.presets`: every readable control saved
-//! to a JSON file (`Controls::save_preset`), a preset read and checked (`read_preset`, `list_presets`), and what
-//! loading it would change on this camera (`Controls::plan_preset`) — the same file format, the same folder
-//! (`store_dir()`) and the same messages, so the Rust crate and the Python package read each other's files.
+//! to a JSON file (`Controls::save_preset`), a preset read and checked (`read_preset`, `list_presets`), what
+//! loading it would change on this camera (`Controls::plan_preset`) and loading it (`Controls::load_preset`) — the
+//! same file format, the same folder (`store_dir()`) and the same messages, so the Rust crate and the Python package
+//! read each other's files.
 //!
 //! ```no_run
 //! # #[cfg(feature = "capture")]
@@ -16,28 +17,35 @@
 //! for (name, current, preset) in &plan.changes {
 //!     println!("{name}: {current:?} -> {preset:?}");
 //! }
+//! // writes: one set_many of what differs, then up to 10 s for the results
+//! let r = c.load_preset(&path, false, false, Some(10.0))?;
+//! for w in &r.results {
+//!     println!("{} {:?} kept: {:?}", w.name, w.status, w.kept());
+//! }
 //! # Ok(())
 //! # }
 //! # #[cfg(not(feature = "capture"))]
 //! # fn main() {}
 //! ```
 //!
-//! Applying a preset to the camera is not in the Rust crate yet (Python: `presets load`).
+//! A preset is checked as a whole before anything is written: a different camera model (`SdkError::PresetModel`;
+//! `force` accepts it), a control this camera does not have, other units or a value out of the camera's range
+//! (`SdkError::Preset`). Controls with no effect on the monochrome sensor (hue, saturation, white balance) are
+//! saved, and left out of the plan and not written unless `include_mono` — as in the Python package.
 //!
-//! A preset is checked as a whole: a different camera model (`SdkError::PresetModel`; `force` accepts it), a
-//! control this camera does not have, other units or a value out of the camera's range (`SdkError::Preset`).
-//! Controls with no effect on the monochrome sensor (hue, saturation, white balance) are saved, and left out of
-//! the plan unless `include_mono` — as the Python package leaves them unwritten.
+//! **Writes are risky** (see [`crate::guard`]): loading writes several controls at once. The safe pattern is 'write
+//! once at startup'.
 //!
-//! Run without a camera only (simulated controls, preset files written by the Python package); not run with
-//! the camera.
+//! Saving, and planning a preset the Python package saved, were run with the camera once (crate README). Loading:
+//! run without a camera only (simulated controls); writing presets with the Rust crate has not been run with the
+//! camera.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
-use crate::controls::{ControlInfo, Controls};
+use crate::controls::{ControlInfo, Controls, Status, WriteResult};
 use crate::convert::{py_eq, tuple_repr, UserValue};
 use crate::error::{Result, SdkError};
 use crate::pyrepr::{py_json, py_list_str, py_str};
@@ -72,6 +80,31 @@ pub struct PresetPlan {
     /// Controls with no effect on the mono sensor whose value differs — would not be written (`include_mono`
     /// puts them in `changes`).
     pub skipped_mono: Vec<String>,
+}
+
+/// What `Controls::load_preset` did (Python `presets.PresetLoad`). The three lists are `PresetPlan`'s: what was not
+/// written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PresetLoad {
+    /// One result per control written, in the plan's order: final, or `Status::Pending` if the timeout ran out.
+    /// `readback` is what the camera reports right after the write and `kept()` whether that is the preset's value
+    /// (a `Written` result only means the driver accepted it).
+    pub results: Vec<WriteResult>,
+    /// Controls already at the preset's value — not written.
+    pub unchanged: Vec<String>,
+    /// Values of a group the preset puts in auto (e.g. exposure with auto_exposure "auto") — not written.
+    pub left_out: Vec<String>,
+    /// Controls with no effect on the mono sensor whose value differs — not written (`include_mono` writes them).
+    pub skipped_mono: Vec<String>,
+}
+
+impl PresetLoad {
+    /// Every write finished and the camera kept every value it read back (Python `PresetLoad.ok`).
+    pub fn ok(&self) -> bool {
+        self.results
+            .iter()
+            .all(|r| matches!(r.status, Status::Written | Status::SkippedSame) && r.kept() != Some(false))
+    }
 }
 
 fn err(m: impl Into<String>) -> SdkError {
@@ -327,12 +360,47 @@ impl Controls {
         }
         Ok(plan)
     }
+
+    /// Writes the preset's values that differ (`plan_preset`'s `changes`) in one `set_many`, and waits up to
+    /// `timeout` seconds (`None`: until done) for the results, each with what the camera read back (Python
+    /// `Controls.load_preset`; its default timeout is 10 s). The whole preset is checked first: the errors of
+    /// `plan_preset`, with nothing written. Controls with no effect on the mono sensor are written only with
+    /// `include_mono`. What it would write, without writing: `plan_preset`.
+    ///
+    /// **Writes are risky** (see [`crate::guard`]): this writes several controls at once. The safe pattern is
+    /// 'write once at startup'. On Linux (V4L2) it writes through the same `set_many` (`writes_defaults()` is about
+    /// `reset_to_defaults` only, as in the Python package); control writes on Linux have not been run with the
+    /// camera. Run without a camera only; writing presets with the Rust crate has not been run with the camera.
+    pub fn load_preset(
+        &self,
+        path: &Path,
+        force: bool,
+        include_mono: bool,
+        timeout: Option<f64>,
+    ) -> Result<PresetLoad> {
+        let PresetPlan { changes, unchanged, left_out, skipped_mono } = self.plan_preset(path, force, include_mono)?;
+        let mut results = Vec::new();
+        if !changes.is_empty() {
+            // One call: set_many checks every value before queuing any, and merges a mode with its value.
+            let values: Vec<(String, UserValue)> = changes.into_iter().map(|(n, _, v)| (n, v)).collect();
+            results = self.set_many(&values)?;
+            let tickets: Vec<u64> =
+                results.iter().filter(|r| r.status == Status::Pending).map(|r| r.ticket).collect();
+            for f in self.wait(&tickets, timeout) {
+                if let Some(r) = results.iter_mut().find(|r| r.ticket == f.ticket) {
+                    *r = f;
+                }
+            }
+        }
+        Ok(PresetLoad { results, unchanged, left_out, skipped_mono })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::backend::mock::MockBackend;
+    use crate::controls::Status;
     use serde_json::json;
     use UserValue::{Bool, Choice, Int};
 
@@ -561,6 +629,127 @@ mod tests {
         let plan = c.plan_preset(&p, false, false).unwrap();
         assert_eq!(plan.changes, vec![("gain".to_string(), Some(Int(32)), Int(40))]);
         assert!(plan.unchanged.is_empty());
+    }
+
+    const T: Option<f64> = Some(5.0);
+
+    #[test]
+    fn loading_writes_only_what_differs_in_one_set_many_and_reads_back() {
+        let (c, be) = cam();
+        let p = tmp("load").join("a.json");
+        c.save_preset(&p, None, None).unwrap(); // manual exposure -5, gain 32, brightness 50, hue 64
+        {
+            let mut st = be.st();
+            st.values.extend([("brightness".into(), 10), ("gain".into(), 100), ("hue".into(), 3), ("exposure".into(), -8)]);
+            st.autos.insert("exposure".into(), true);
+        }
+        let r = c.load_preset(&p, false, false, T).unwrap();
+        // one write per control group, in the camera's control order; the exposure mode and value in one write — a
+        // separate exposure write while auto exposure is on is refused (SdkError::State), so this is one set_many
+        assert_eq!(
+            be.writes(),
+            [
+                ("brightness".to_string(), Some(50), None),
+                ("gain".to_string(), Some(32), None),
+                ("exposure".to_string(), Some(-5), Some(false)),
+            ]
+        );
+        let got: Vec<_> = r.results.iter().map(|w| (w.name.as_str(), w.status, w.readback.clone(), w.kept())).collect();
+        assert_eq!(
+            got,
+            [
+                ("brightness", Status::Written, Some(Int(50)), Some(true)),
+                ("gain", Status::Written, Some(Int(32)), Some(true)),
+                ("exposure", Status::Written, Some(Int(-5)), Some(true)),
+                ("auto_exposure", Status::Written, Some(Choice("manual".into())), Some(true)),
+            ]
+        );
+        assert!(r.results.windows(2).all(|w| w[1].ticket == w[0].ticket + 1), "one set_many call");
+        assert_eq!(r.skipped_mono, names(&["hue"])); // not written: no effect on the mono sensor
+        assert_eq!(r.unchanged.len(), 9);
+        assert!(r.left_out.is_empty() && r.ok());
+        // the camera now has the preset: loading it again writes nothing
+        let again = c.load_preset(&p, false, false, T).unwrap();
+        assert!(again.results.is_empty() && again.ok());
+        assert_eq!(be.writes().len(), 3);
+    }
+
+    #[test]
+    fn a_preset_that_does_not_fit_is_refused_and_nothing_is_written() {
+        type Edit = fn(&mut Value);
+        let cases: [Edit; 5] = [
+            |d| d["device"]["model"] = json!("WN Dual Camera"),
+            |d| d["controls"]["exposure"]["units"] = json!("100us"),
+            |d| d["controls"]["gain"]["value"] = json!(999),
+            |d| d["controls"]["focus"] = json!({"value": 3}),
+            |d| d["format"] = json!("other"),
+        ];
+        let (c, be) = cam();
+        let p = tmp("loadbad").join("a.json");
+        for f in cases {
+            c.save_preset(&p, None, None).unwrap();
+            edit(&p, |d| d["controls"]["brightness"]["value"] = json!(80)); // a valid change that is not enough
+            edit(&p, f);
+            let e = c.load_preset(&p, false, false, T).unwrap_err();
+            assert_eq!(e, c.plan_preset(&p, false, false).unwrap_err()); // the same error and message
+        }
+        assert!(be.writes().is_empty());
+    }
+
+    #[test]
+    fn a_value_the_camera_does_not_keep_is_reported_not_kept() {
+        let (c, be) = cam();
+        let p = tmp("notkept").join("a.json");
+        c.save_preset(&p, None, None).unwrap();
+        be.st().values.insert("gain".into(), 100);
+        be.st().ignore_writes.insert("gain".into()); // the driver accepts it and the camera keeps 100 (2026-09-24)
+        let r = c.load_preset(&p, false, false, T).unwrap();
+        let g = &r.results[0];
+        assert_eq!((g.name.as_str(), g.status, g.readback.clone(), g.kept()), ("gain", Status::Written, Some(Int(100)), Some(false)));
+        assert!(!r.ok());
+    }
+
+    #[test]
+    fn each_write_of_a_load_goes_to_the_write_log() {
+        let _l = crate::guard::test_lock();
+        let d = tmp("ledger");
+        let log = d.join("writes.jsonl");
+        let cfg = |ledger| crate::guard::GuardConfig {
+            group_intervals: Default::default(),
+            global_gap_s: 0.0,
+            warn_after_total: 1_000_000_000,
+            ledger,
+        };
+        crate::guard::set_config(cfg(Some(log.clone())));
+        let total = || crate::guard::write_counts().get("_total").copied().unwrap_or(0);
+        let be = MockBackend::new();
+        let c = Controls::new(Box::new(be.clone()), true, "", None).unwrap(); // the guard on, as for a camera
+        let p = d.join("a.json");
+        c.save_preset(&p, None, None).unwrap();
+        be.st().values.extend([("contrast".into(), 7), ("gain".into(), 100)]);
+        let before = total();
+        assert!(c.load_preset(&p, false, false, T).unwrap().ok());
+        crate::guard::set_config(cfg(None));
+        assert_eq!(total() - before, 2);
+        let lines: Vec<Value> =
+            std::fs::read_to_string(&log).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let got: Vec<_> = lines.iter().map(|l| (l["group"].as_str(), l["value"].as_i64(), l["kept"].as_bool())).collect();
+        assert_eq!(got, [(Some("contrast"), Some(50), Some(true)), (Some("gain"), Some(32), Some(true))]);
+    }
+
+    /// Linux (V4L2): `writes_defaults()` false holds back `reset_to_defaults` only (the 0.0.7 decision); a preset is
+    /// written there as the Python package's `Controls.load_preset` writes it — through `set_many`.
+    #[test]
+    fn a_backend_that_does_not_write_defaults_still_loads_a_preset() {
+        let be = MockBackend::new();
+        be.st().defaults_not_written = true;
+        let c = Controls::new(Box::new(be.clone()), false, "", None).unwrap();
+        let p = tmp("nodefaults").join("a.json");
+        c.save_preset(&p, None, None).unwrap();
+        be.st().values.insert("gain".into(), 100);
+        assert!(c.reset_to_defaults(false).unwrap().is_empty());
+        assert!(c.load_preset(&p, false, false, T).unwrap().ok());
+        assert_eq!(be.writes(), [("gain".to_string(), Some(32), None)]);
     }
 
     #[test]

@@ -238,8 +238,8 @@ mod tests {
     fn default_spacing_is_the_vendor_minimum_between_exposure_commands() {
         let d = GuardConfig::default();
         assert_eq!(d.group_intervals.len(), 1);
-        assert_eq!(d.group_intervals["exposure"], 0.012);
-        assert_eq!(d.global_gap_s, 0.012);
+        assert_eq!(d.group_intervals["exposure"], 0.050);
+        assert_eq!(d.global_gap_s, 0.050);
         assert_eq!(d.warn_after_total, 3);
     }
 

@@ -2,7 +2,8 @@
 
 Examples: [`save_stereo_pairs.py`](../examples/save_stereo_pairs.py),
 [`capture_dataset_npz.py`](../examples/capture_dataset_npz.py),
-[`torch_dataloader.py`](../examples/torch_dataloader.py)
+[`torch_dataloader.py`](../examples/torch_dataloader.py),
+[`lerobot_record.py`](../examples/lerobot_record.py)
 
 ## What you will do
 
@@ -17,6 +18,9 @@ that file back in batches with PyTorch.
   them from.
 - `torch_dataloader.py` needs PyTorch, which opticmix-vision does not install (`pip install torch`). It opens
   no camera.
+- `lerobot_record.py` needs LeRobot (`pip install lerobot`, which brings PyTorch).
+  Not run with the camera yet: checked only by converting recordings (generated recordings in the tests, with
+  lerobot 0.7.0).
 
 ## Run it
 
@@ -27,6 +31,7 @@ python examples/save_stereo_pairs.py                         # window; space sav
 python examples/save_stereo_pairs.py --every 30 --count 10   # every 30th frame, stop after 10 pairs
 python examples/capture_dataset_npz.py --frames 300 --out take1.npz
 python examples/torch_dataloader.py take1.npz --batch-size 16
+python examples/lerobot_record.py --root weevia_ds --frames 300   # a LeRobot dataset (v3.0), one episode
 ```
 
 Without a camera:
@@ -103,6 +108,15 @@ np.savez_compressed(a.out, left=left, right=right, host_ns=host_ns)
   ([tutorial 02](02-live-view-and-frame-rate.md)): empty with DirectShow, the Windows default, and with
   `--synthetic`. Run without a camera only; not run with the camera.
 - `capture_dataset_npz.py` keeps the frames in memory until the end; its docstring gives the size per frame.
+- `lerobot_record.py` writes the frames through the official `lerobot` package (`LeRobotDataset.create`,
+  `add_frame`, `save_episode`, `finalize`): a video per eye (gray copied into 3 channels), `host_ns` and
+  `driver_ns` per frame, and the capture info in `meta/opticmix_capture.json`; `LeRobotDataset(repo_id,
+  root=...)` reads it back. Format v3.0; checked with lerobot 0.7.0.
+- Whether this keeps up with the camera's 90 fps has not been checked: each frame is added to the dataset
+  before the next one is read. Frames read late or missed are counted in `meta/opticmix_capture.json`
+  (`late_frames`, `estimated_missed_frames`); LeRobot's `timestamp` (frame_index / fps) does not show them, so
+  use `host_ns`. To keep every frame, record with `record_video.py` first and convert the recording with
+  `--recording`.
 
 ## If it does not work
 
@@ -153,5 +167,5 @@ saved 20 frames of 800x800 per eye to stereo_dataset (0.21 s from first to last 
   the late / estimated missed frames under `pgm_pairs`) into a new or empty folder (`--out`, default
   `stereo_dataset`). Run with the camera once (one PC, one camera, 2026-11-26, from the 0.0.8 source; the example
   has not changed since).
-- `torch_dataloader.py`: no Rust example yet.
+- `torch_dataloader.py`, `lerobot_record.py`: no Rust example yet.
 - With the camera: `save_stereo_pairs` not run yet.

@@ -10,7 +10,7 @@ commands, what you should see, how the code works, what to do if it does not wor
 |---|---|---|---|---|---|
 | 1 | [Hello Weevia](01-hello-weevia.md) | find the camera by name, open it, read the negotiated mode, split left and right | `list_devices.py`, `quickstart.py` | `quickstart.py` only; `list_devices.py --synthetic` runs without one | none |
 | 2 | [Live view and frame rate](02-live-view-and-frame-rate.md) | show both eyes; measure the intervals between frames and repeated images | `live_preview.py`, `measure_fps.py` | no — `--synthetic` | none |
-| 3 | [Saving frames](03-saving-frames.md) | PNG pairs with a CSV of frame times; an `.npz` dataset; a PyTorch `DataLoader` | `save_stereo_pairs.py`, `capture_dataset_npz.py`, `torch_dataloader.py` | no — `--synthetic` | none |
+| 3 | [Saving frames](03-saving-frames.md) | PNG pairs with a CSV of frame times; an `.npz` dataset; a PyTorch `DataLoader` | `save_stereo_pairs.py`, `capture_dataset_npz.py`, `torch_dataloader.py`, `lerobot_record.py` | no — `--synthetic` (`lerobot_record.py`: `--recording FILE`) | none |
 | 4 | [Recording and playback](04-recording-and-playback.md) | record both eyes to video (MJPG or lossless) with a JSON of what was capturing; play it back through `Device`, from a frame or a time, at a speed, in a loop; write its frames out as PNG pairs | `record_video.py`, `play_recording.py`, `export_recording.py` | no — `--synthetic` | none |
 | 5 | [Camera controls](05-camera-controls.md) | read every control; write exposure and gain once at startup and check what was kept; save every control to a preset and load it back | `list_controls.py`, `set_controls_once.py`, `brightness_stats.py`, `presets.py` | no — `--synthetic` (simulated controls) | one `set_many()` call (`set_controls_once.py`, `presets.py --load`) |
 | 6 | [IR illuminator](06-ir-illuminator.md) | set the illuminator level once and check it in the image | `led_level.py` | no — `--synthetic` (simulated control) | one write |
@@ -18,7 +18,7 @@ commands, what you should see, how the code works, what to do if it does not wor
 | 8 | [Calibration file](08-calibration-file.md) | install your camera's calibration file, print it, and check in numbers whether it fits the camera | `calibration_info.py`, `calibration_check.py` | `calibration_check.py` only; `--synthetic` needs no camera and no file | none |
 
 The commands run from the `python/` folder of the repository, where `examples/` is. Check out the tag of the
-version you installed (`python -m pip show opticmix-vision`, then for example `git checkout v0.0.10`) and use
+version you installed (`python -m pip show opticmix-vision`, then for example `git checkout v0.0.11`) and use
 the same `python` you ran `pip install` with: the examples load the package from this folder and the compiled
 extension from the installed wheel, so both must be the same version. With `--synthetic` an
 example uses generated frames and simulated controls with made-up ranges: it shows that the code runs, and its

@@ -16,7 +16,7 @@ pip install opticmix-vision
 
 On Windows x64 this installs a wheel — one abi3 wheel for Python 3.10 and newer;
 installed and tested on 3.10, 3.12 and 3.14 (no camera). The same file is
-attached to the GitHub release [v0.0.10](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.10).
+attached to the GitHub release [v0.0.11](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.11).
 On Windows, verified on Windows 11 only. On Linux x86_64 it installs a
 manylinux wheel — capture and reading the numeric controls' ranges and defaults supported on one verified setup, control writes not supported; see Linux below.
 There is no wheel for macOS, and macOS has not been run. Elsewhere pip tries to
@@ -43,6 +43,41 @@ from the system: on Debian/Ubuntu, `sudo apt install libgl1 libglib2.0-0`. Witho
 the camera included, fails with `libGL.so.1: cannot open shared object file`.
 In our container tests, installing `libgl1` and `libglib2.0-0` removed those
 failures.
+
+#### Linux permissions
+
+To open the camera without `sudo`, your user needs read and write access to the
+camera's `/dev/videoN`. On Ubuntu 26.04.1 the system's udev rules give every video
+device the group `video` with mode 0660, and also give access to the user logged in
+at the desktop. Over SSH or from a service, add the user to the `video` group. In a
+container, the user also needs the host's video group ID (`--group-add`); not run
+with the camera.
+
+```bash
+sudo usermod -aG video $USER     # then log out and back in; `id` lists video
+```
+
+[`linux/99-opticmix-weevia.rules`](https://github.com/Opticmix/opticmix-vision/blob/main/linux/99-opticmix-weevia.rules)
+sets the same group and mode for the Weevia S1 only, for systems whose own rules
+do not:
+
+```bash
+sudo cp linux/99-opticmix-weevia.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules   # then unplug the camera and plug it back in
+```
+
+The rule matches the USB IDs `1d6b:0200` together with a V4L2 name containing
+`WN Dual Camera`: 1d6b is the Linux Foundation's vendor ID, which other devices
+use too, so the IDs alone are not enough.
+
+Opening the camera as a user other than root has been run with the camera on
+2026-12-02 (Ubuntu 26.04, one PC, one Weevia S1 unit, four runs): a user not in
+the `video` group, with access from the desktop seat (an ACL on `/dev/video0`)
+and no Weevia rule installed, read frames without `sudo`. Not run with the
+camera: access through the `video` group, through the rule, or in a container. The rule was checked without the camera: `udevadm test`
+(systemd 259, Ubuntu 26.04.1) on a made-up sysfs tree laid out like the camera's
+applied its group and mode, and did not apply them when the V4L2 name or the USB
+product ID differed.
 
 What has been run: on 2026-11-22, on an Ubuntu 26.04 (kernel 7.0) mini PC with
 one Weevia S1 (firmware version not recorded) connected directly over USB
@@ -132,7 +167,7 @@ the 0.0.6 wheel).
 
 `examples/quickstart.py` runs this end to end; `python -m opticmix_vision.viewer`
 and `python -m opticmix_vision.explorer` open the same camera in a window.
-Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.10/python/tutorials/README.md)
+Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/tutorials/README.md)
 (the `tutorials/` folder next to this README).
 
 In the viewer, `s` saves a left/right PNG pair and `v` starts and stops a
@@ -141,6 +176,11 @@ recording (the files `examples/record_video.py` writes, in `--out`, default
 once: the same key again within 0.6 s is ignored (the window says so once per
 press), so press it again after a pause. A keyboard repeat delay set longer than
 0.6 s in the OS lets one repeat through.
+`--read-only` (from 0.0.11; always on on Linux, where writing camera controls is not supported) writes no
+camera control: only `q`/`Esc`, `s`, `v`, `n`, `p`, `c`, `h` and the playback keys act; `l`/`L`, `e`/`E`,
+`g`/`G`, `a`, `P` and any other key are refused before they reach the controls (`read-only: … not written` on
+screen and in the console), `--preset` is refused, and the top line shows `READ-ONLY`. Run without a camera only
+(simulated controls); not run with the camera yet.
 Each save and recording gets a `.json` next to it with the negotiated mode, the
 camera's layout and left/right order, device name, installed calibration files,
 every control value and the SDK version (`opticmix_vision.recording.capture_info`); a recording's `.json` also lists the
@@ -262,8 +302,8 @@ yet been verified against the camera.
 
 **Writing is risky on this camera.** On the units we have tested, a control write has occasionally been
 followed by one eye's stream stopping until the USB cable was re-inserted. Every write goes through one guard: equal values are skipped, requests inside
-the interval collapse to the latest value, and writes are spaced at least 12 ms apart (the camera
-vendor's recommended minimum between exposure commands; used for every control). The explorer's sliders
+the interval collapse to the latest value, and writes are spaced at least 50 ms apart (the camera
+vendor's minimum between exposure commands is 12 ms; 50 ms leaves margin; used for every control). The explorer's sliders
 write once when released and the viewer's keys once you stop pressing, so a drag is one write, not dozens.
 The guard does not make writes safe. **Write once at startup.** Right after an exposure change the two eyes can
 disagree in brightness for about 90 ms (measured on one unit) — drop those frames before stereo matching or
@@ -330,7 +370,7 @@ frames (`python -m opticmix_vision.explorer --synthetic`): the window, keys and
 saving run with nothing attached; the camera's own capture path does not. It is a
 generator, not measured data. The examples
 that open a camera, other than `quickstart.py`, take `--synthetic` as well;
-`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.10/python/examples/README.md).
+`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/examples/README.md).
 
 A recording written by `examples/record_video.py` or the viewer's `v` key can be read
 back the same way as the camera: `Device(DeviceConfig.recording("recording.avi"))` — see
@@ -348,7 +388,7 @@ gives the late / missed estimates over the whole recording, and `status`
 looping: verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub,
 two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"); the speed factor: not verified; pausing and playback in the viewer:
 generated recordings only (`record_video.py --synthetic`). Every public name is in
-[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.10/python/API.md).
+[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/API.md).
 
 ## Calibration
 
@@ -561,7 +601,7 @@ Linux, and two cameras on one computer have not been run.
 We reply to issues and email within 2 business days (Korea time).
 
 We aim to release about once a month; what changed in each release is in
-[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.10/python/CHANGELOG.md).
+[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/CHANGELOG.md).
 
 ## What is in this package, and what is not
 
@@ -569,7 +609,7 @@ Run against the camera: capture, stereo split, the illuminator, and camera
 controls — all fourteen read through the native path on one unit (with ranges
 and defaults, while streaming). Native writes have been checked on one unit for power line
 frequency and the auto-exposure mode; writes of exposure, gain and the
-illuminator were checked earlier through OpenCV. Reading the fourteen controls, with the ranges and defaults the camera reports: also verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. The published 0.0.8 wheel, installed from PyPI into a new environment (its sha256 checked against PyPI's), has been run with the camera once (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, after one USB re-insertion, read-only): it opened the camera by name at 1600x800 MJPG, read 300 frames at 90.7 frames per second with neither eye repeating, read the fourteen controls with their ranges and defaults, and wrote none. The 0.0.10 wheel itself has not been run with the camera. The writes: measured with the earlier Python implementation; with the Rust implementation (since 0.0.3) they have not yet been verified against the camera.
+illuminator were checked earlier through OpenCV. Reading the fourteen controls, with the ranges and defaults the camera reports: also verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. The published 0.0.8 wheel, installed from PyPI into a new environment (its sha256 checked against PyPI's), has been run with the camera once (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, after one USB re-insertion, read-only): it opened the camera by name at 1600x800 MJPG, read 300 frames at 90.7 frames per second with neither eye repeating, read the fourteen controls with their ranges and defaults, and wrote none. The 0.0.11 wheel itself has not been run with the camera. The writes: measured with the earlier Python implementation; with the Rust implementation (since 0.0.3) they have not yet been verified against the camera.
 2D export (left/right PNG pairs from save_stereo_pairs.py and the viewer's s key, an .npz from capture_dataset_npz.py, PNG pairs from MJPG and FFV1 camera recordings with export_recording.py, PGM pairs from an MJPG camera recording with the Rust export_recording): verified with the published 0.0.7 wheel (Rust: the crates.io 0.0.7 source) on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. Every image was one eye at 800x800, 8-bit gray; the counts equalled the rows of pairs.csv where there is one and, for the exports, the rows of the recording's CSV; covering one lens at a time (left and right as seen from behind the camera, looking where it looks) removed the scene from the SDK eye of the same name. Not verified: Linux, a second unit, a direct USB connection.
 Calibration files (install and read): run on two cameras on Windows, once each —
 see Calibration. The calibration check (`calib check`): run without a camera only
@@ -602,6 +642,6 @@ extension. Install the wheel into that environment as well.
 
 ## License
 
-Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.10/python/LICENSE). The compiled extension also contains Rust
+Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/LICENSE). The compiled extension also contains Rust
 crates under MIT / Apache-2.0; their notices are in
-[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.10/python/THIRD_PARTY_NOTICES.txt).
+[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/THIRD_PARTY_NOTICES.txt).

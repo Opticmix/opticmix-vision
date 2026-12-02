@@ -175,7 +175,7 @@ for r in done:
 ```
 
 - Every write goes through one guard: equal values are skipped, requests inside the interval collapse to the
-  latest value, and writes are spaced at least 12 ms apart. The guard does not make writes safe.
+  latest value, and writes are spaced at least 50 ms apart. The guard does not make writes safe.
 - A `written` result only means the driver accepted the value. `result.readback` is what the camera reports
   afterwards and `result.kept` says whether it matches.
 - Writing exposure while `auto_exposure` is `auto` raises `ControlStateError`; give both in one `set_many`.
@@ -244,6 +244,7 @@ The Rust crate also has `brightness_stats` and `presets`. In a checkout of the r
 cargo run --release --features test-support --example brightness_stats -- --synthetic
 cargo run --release --features test-support --example presets -- --synthetic
 cargo run --release --features test-support --example presets -- --synthetic --plan my_preset.json
+cargo run --release --features test-support --example presets -- --synthetic --load my_preset.json   # simulated controls
 cargo run --release --example presets -- --list            # the preset folder; opens no camera
 ```
 
@@ -271,10 +272,12 @@ control writes by this process: 0
   (`index,host_ns,left_mean,left_min,left_max,left_saturated,right_…`) and summary. With `--synthetic` the
   generated image's brightness says nothing about the camera. Run with the camera once (one PC, one camera,
   2026-11-26, from the 0.0.8 source; the example has not changed since).
-- `presets`: the steps of `presets.py` that do not write — every control saved to a preset file
-  (`Controls::save_preset`) and what loading a preset would change (`Controls::plan_preset`, as `--load FILE
-  --dry-run`), with `--list` for the preset folder. It reads the preset files the Python package saves, and the
-  Python package reads the ones it saves; a preset that does not fit stops with the Python package's message.
-  Applying a preset to the camera is not in the Rust crate yet (Python: `presets load`). Run with the camera once
-  (one PC, one camera, 2026-11-26, from the 0.0.8 source): saving, and `--plan` on a preset the Python package
-  saved. A load that changes values: not run.
+- `presets`: the steps of `presets.py` — every control saved to a preset file (`Controls::save_preset`), what
+  loading a preset would change (`Controls::plan_preset`, as `--load FILE --dry-run`), loading it with `-- --load
+  FILE` (`Controls::load_preset`, as `--load FILE`: one `set_many` call of what differs, each control written
+  printed with whether the camera kept it), and `--list` for the preset folder. It reads the preset files the
+  Python package saves, and the Python package reads the ones it saves; a preset that does not fit stops with the
+  Python package's message and nothing is written. `--load` writes several controls at once — **Write once at
+  startup** (Before you start). Saving, and `--plan` on a preset the Python package saved, were run with the
+  camera once (one PC, one camera, 2026-11-26, from the 0.0.8 source, before `--load` was added). `--load`: run
+  without a camera only (simulated controls); writing presets with the Rust crate has not been run with the camera.

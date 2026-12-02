@@ -433,6 +433,37 @@ def test_dataset_npz_then_torch_dataloader(tmp_path):
     assert "10 frames in 3 batches" in out
 
 
+def test_lerobot_record_from_a_recording_reads_back_with_lerobot_dataset(tmp_path, monkeypatch):
+    """lerobot_record.py plays a small generated recording into a LeRobot dataset; LeRobotDataset reads it back."""
+    pytest.importorskip("lerobot")
+    from lerobot.datasets.lerobot_dataset import LeRobotDataset
+
+    from opticmix_vision import Device, DeviceConfig
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    for k in ("APPDATA", "XDG_CONFIG_HOME"):          # no calibration installed: the user's folder is not read
+        monkeypatch.setenv(k, str(tmp_path / "config"))
+    run(tmp_path, "record_video.py", "--synthetic", "--seconds", "0.1")
+    rows = list(csv.DictReader((tmp_path / "recording.csv").open(encoding="utf-8")))
+    with Device(DeviceConfig.recording(tmp_path / "recording.avi")) as cam:
+        f, fps = cam.read(), round(cam.mode.fps)
+    out = run(tmp_path, "lerobot_record.py", "--root", "ds", "--recording", "recording.avi")
+    assert f"saved {len(rows)} frames" in out
+    ds = LeRobotDataset("local/weevia_s1", root=tmp_path / "ds")
+    assert (ds.num_frames, ds.num_episodes, ds.fps) == (len(rows), 1, fps)
+    assert ds.meta.video_keys == ["observation.images.left", "observation.images.right"]
+    first, last = ds[0], ds[len(rows) - 1]
+    for eye, img in (("left", f.left), ("right", f.right)):
+        got = first[f"observation.images.{eye}"]
+        assert tuple(got.shape) == (3, *img.shape)
+        assert abs(float(got.mean()) * 255 - float(img.mean())) < 3     # lossy video: close, not equal
+    assert [int(first["host_ns"]), int(last["host_ns"])] == [int(rows[0]["host_ns"]), int(rows[-1]["host_ns"])]
+    cap = json.loads((tmp_path / "ds" / "meta" / "opticmix_capture.json").read_text(encoding="utf-8"))
+    assert cap["lerobot"]["frames"] == len(rows) and "none" in cap["calibration"]
+    r = subprocess.run([sys.executable, str(EXAMPLES / "lerobot_record.py"), "--root", "ds", "--recording",
+                        "recording.avi"], cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 2 and "exists" in r.stderr
+
+
 def _png(path: Path) -> np.ndarray:
     import cv2
     return cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_UNCHANGED)

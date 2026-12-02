@@ -7,6 +7,7 @@
     python -m opticmix_vision.viewer --recording captures/20261124_101500_000123.avi   # play a recording back
     python -m opticmix_vision.viewer --lossless                                 # v records lossless (FFV1 .mkv)
     python -m opticmix_vision.viewer --preset bench                             # load a preset before the first frame
+    python -m opticmix_vision.viewer --read-only                                # never write a camera control
 
 Keys:  q/ESC quit · s save left/right PNG (--out) · v start/stop recording (--out) · l/L LED −/+ · e/E exposure −/+ · g/G gain −/+
        a auto-exposure toggle · n save the controls as a new preset · p next preset, then the camera's defaults
@@ -47,6 +48,11 @@ results (written, refused, or a value the camera did not keep) appear on screen 
 log; a load made while recording goes into its JSON when P is pressed. A preset from another model is shown with a
 warning; P then loads it anyway.
 
+Read-only (--read-only; always on on Linux, where writing camera controls is not supported): only the keys that
+write no camera control act — q, s, v, n, p, c, h and the playback keys. Every other key (l/L e/E g/G a P and any
+key added later) is refused before it reaches the controls: the window and the console say "read-only: ... not
+written". --preset is refused. The top line shows READ-ONLY. Run without a camera only (simulated controls).
+
 Calibration (c): the installed calibration file (`python -m opticmix_vision.calib add <file>`, one file) — its
 serial, file, each eye's model, size, fx fy cx cy and distortion, and the baseline, t and rotation angle between the
 eyes. Read from the file only; the camera is not read, and the file is not matched to it (no USB serial). c again
@@ -77,8 +83,9 @@ from .recording import LOSSLESS_CODEC, Recorder, _now, write_capture_info
 __all__ = ["ViewerState", "compose_view", "run_viewer", "main", "KEY_HELP"]
 
 # While a key is held only the target value accumulates; after this much quiet it is written once. The write gap is
-# 12 ms (2026-09-28), so key repeat (~30 per second) must not turn straight into writes. It has to be longer than the
-# Windows key-repeat start delay (about 0.5 s by default) so nothing is written midway while the key is held down.
+# 50 ms (vendor minimum 12 ms between exposure commands, 2026-09-28; 50 ms from 2026-12-02), so key repeat (~30 per second) must not turn
+# straight into writes. It has to be longer than the Windows key-repeat start delay (about 0.5 s by default) so
+# nothing is written midway while the key is held down.
 SETTLE_S = 0.6
 
 # OpenCV's waitKey reports no key release, so a key held down in the window comes again and again (Windows: after
@@ -96,6 +103,10 @@ KEY_HELP = ("q/ESC quit | s save | v record | l/L LED -/+ | e/E exposure -/+ | g
             " | LED/exp/gain line: as opened + viewer's writes | h help")
 _PLAY_KEYS = frozenset(map(ord, " ,.[]-+="))
 _CONTROL_KEYS = frozenset(map(ord, "lLeEgGaAnpP"))     # a recording has none of these
+# Read-only (ViewerState.read_only): the only keys that act — none of them writes a camera control (n and p read the
+# controls; n writes a preset file). A key not listed here is refused, so a key added later cannot write by mistake.
+_READ_ONLY_KEYS = frozenset(map(ord, "qQsSvVnpcChH")) | {27} | _PLAY_KEYS
+_READ_ONLY_HELP = " | READ-ONLY: l/L e/E g/G a P are not written"
 # What `python -m opticmix_vision.presets` catches (PresetError is a ValueError, ControlsUnavailable a RuntimeError):
 # the viewer shows the reason and keeps going.
 _PRESET_ERRORS = (ValueError, LookupError, OSError, RuntimeError)
@@ -122,6 +133,7 @@ class ViewerState:
     messages: list[str] = field(default_factory=list)
     saturation_level: int = 255             # the overlay counts pixel values at this level or above as saturated
     preset_name: str | None = None          # n saves under this name; None: viewer_<time>
+    read_only: bool = False                 # True: handle_key lets only _READ_ONLY_KEYS through (main: Linux default)
     _pending: dict[str, int] = field(default_factory=dict)
     _pending_at: float = 0.0
     _written: list[tuple[str, Any, str]] = field(default_factory=list)   # (name, value, status) since run_viewer looked
@@ -475,6 +487,9 @@ class ViewerState:
         if pb is not None and key in _PLAY_KEYS:
             self._play_key(pb, key)
             return None
+        if self.read_only and key not in _READ_ONLY_KEYS:   # the one gate: nothing below is reached
+            self._say(f"read-only: {chr(key) if 32 < key < 127 else key} not written (no camera control is written)")
+            return None
         if key in (ord("q"), ord("Q"), 27):
             self.commit(dev, now, force=True)
             return "quit"
@@ -595,7 +610,7 @@ def _overlay(frame: StereoFrame, source: Any, state: ViewerState, rec: Recorder 
         line += f"  late {source.late_frames}  missed~{source.estimated_missed_frames}"
     if getattr(source, "repeated_frames", None):        # images the same as the frame before, in both eyes
         line += f"  repeated {source.repeated_frames}"
-    texts = [line + f"  {eye.shape[1]}x{eye.shape[0]}/eye", *extra]
+    texts = [line + f"  {eye.shape[1]}x{eye.shape[0]}/eye" + ("  READ-ONLY" if state.read_only else ""), *extra]
     pb = getattr(source, "playback", None)
     if pb is not None:              # fps / late / missed above describe the recording; this is the playback
         status = "" if pb.status == "playing" else f"  {pb.status.upper()}"
@@ -616,7 +631,8 @@ def _overlay(frame: StereoFrame, source: Any, state: ViewerState, rec: Recorder 
     for t in [*state._calib_lines, *state.messages[-2:]]:   # one line would run off the window
         texts += textwrap.wrap(t, cols) or [t]
     if state.show_help:
-        texts += textwrap.wrap(state.key_help, cols, break_on_hyphens=False)
+        texts += textwrap.wrap(state.key_help + (_READ_ONLY_HELP if state.read_only else ""), cols,
+                               break_on_hyphens=False)
     return texts
 
 
@@ -850,6 +866,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="load this preset before the first frame (python -m opticmix_vision.presets list)")
     p.add_argument("--preset-name", default=None, metavar="NAME",
                    help="n saves the controls as this preset (default viewer_<time>)")
+    p.add_argument("--read-only", action="store_true",
+                   help="write no camera control: l/L e/E g/G a P and --preset are refused (always on on Linux)")
     p.add_argument("--saturation-level", type=int, default=255, metavar="N",
                    help="the overlay counts pixel values at N or above as saturated (1-255)")
     return p
@@ -899,6 +917,15 @@ def _open_source(a: argparse.Namespace) -> Any:
     return Device(cfg).open()
 
 
+def _read_only(a: argparse.Namespace) -> bool:
+    """--read-only, or Linux (writing camera controls is not supported there, so the viewer never offers it). Says so."""
+    linux = sys.platform.startswith("linux")
+    if a.read_only or linux:
+        print("[viewer] read-only: camera controls are not written (l/L e/E g/G a P refused)"
+              + (" - always on on Linux" if linux and not a.read_only else ""))
+    return a.read_only or linux
+
+
 def serve(a: argparse.Namespace, run: Callable[[Any], dict[str, Any]]) -> int:
     """Opens the camera (or synthetic source) from the arguments, runs run(source), then closes it. Failures print one line instead of a traceback."""
     from .device import DeviceError
@@ -931,8 +958,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     _refuse_combined(ap, a)
     if not 1 <= a.saturation_level <= 255:
         ap.error("--saturation-level must be within 1..255")
+    read_only = _read_only(a)
     preset = None
     if a.preset is not None:
+        if read_only:
+            print("[viewer] read-only: --preset not written (it writes camera controls)", file=sys.stderr)
+            return 2
         if a.recording is not None:
             raise SystemExit("--preset needs a camera (or --synthetic); a recording has no camera controls")
         try:
@@ -946,7 +977,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
 
     def run(src: Any) -> dict[str, Any]:
-        st = ViewerState(preset_name=a.preset_name, saturation_level=a.saturation_level)
+        st = ViewerState(preset_name=a.preset_name, saturation_level=a.saturation_level, read_only=read_only)
         if preset is not None:
             st.choose_preset(src, preset)
             if st._preset is not None and not st._preset_force:   # another model's preset waits for P

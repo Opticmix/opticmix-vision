@@ -1,4 +1,4 @@
-Third-party software in opticmix-vision 0.0.10
+Third-party software in opticmix-vision 0.0.11
 ==============================================================================
 
 The extension (opticmix_vision/_core.pyd in the Windows wheel, opticmix_vision/_core.abi3.so

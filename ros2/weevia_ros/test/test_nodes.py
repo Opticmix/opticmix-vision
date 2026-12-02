@@ -100,3 +100,26 @@ def test_splitter_rejects_one_camera_info(ros, tmp_path, given):
     (tmp_path / "eye.yaml").write_text(YAML)
     with pytest.raises(ValueError, match="both left_camera_info and right_camera_info"):
         ros({given: tmp_path / "eye.yaml"}, SbsSplitter)
+
+
+def test_to_image_hands_the_setter_an_array_of_bytes(monkeypatch):
+    """Humble checks any other sequence byte by byte in the setter (about 100 ms per 1600x800 frame, 8 msg/s)."""
+    import array
+
+    from weevia_ros import rosconv
+
+    real = rosconv.Image
+
+    class Recording(real):
+        given = None
+
+        @real.data.setter
+        def data(self, value):
+            Recording.given = value
+            real.data.fset(self, value)
+
+    monkeypatch.setattr(rosconv, "Image", Recording)
+    img = np.arange(6, dtype=np.uint8).reshape(2, 3)
+    m = rosconv.to_image(img, Time(), "f")
+    assert isinstance(Recording.given, array.array) and Recording.given.typecode == "B"
+    assert np.array_equal(rosconv.from_image(m), img)

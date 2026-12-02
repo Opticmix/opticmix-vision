@@ -15,7 +15,7 @@ pip install opticmix-vision
 
 This installs a wheel that carries a compiled extension, so nothing has to be
 built. The same file is attached to the GitHub release
-[v0.0.10](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.10).
+[v0.0.11](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.11).
 On Windows, verified on Windows 11 only. There is no wheel for macOS, and macOS
 has not been run.
 

@@ -30,8 +30,10 @@
 //! `calib` reads the calibration file installed for your camera (`calib::resolve()`, `Device::calibration()`), by
 //! the rules of the Python package's `opticmix_vision.calib`.
 //!
-//! `presets` saves every control to a preset file, reads and checks presets and gives what loading one would change
-//! on this camera, in the Python package's format and folder; applying a preset to the camera is not in the crate yet.
+//! `presets` saves every control to a preset file, reads and checks presets, gives what loading one would change
+//! on this camera and loads one (`Controls::load_preset`: one `set_many` of what differs), in the Python package's
+//! format and folder. Loading: run without a camera only; writing presets with the Rust crate has not been run with
+//! the camera.
 //!
 //! The Python package `opticmix_vision` calls these controls through its PyO3 extension
 //! (`opticmix_vision._core`) — the control logic lives here only.

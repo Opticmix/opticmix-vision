@@ -47,12 +47,14 @@ __all__ = [
 log = logging.getLogger("opticmix_vision.controls")
 
 # --- Guard constants ---------------------------------------------------------------------------
-# Vendor recommendation (2026-09-28): at least 12 ms between exposure commands, slightly longer than one
-# frame at 90 fps (11.1 ms). Other controls (gain, LED, ...) have no vendor figure, so the same gap is used.
+# Vendor minimum (2026-09-28): at least 12 ms between exposure commands, slightly longer than one frame at
+# 90 fps (11.1 ms). On 2026-12-02 the user asked for more margin, so the default is 50 ms (4.5 frames at 90 fps);
+# the name is kept for compatibility although the value is no longer the vendor figure. Other controls (gain,
+# LED, ...) have no vendor figure, so the same gap is used.
 # The recorded stream stalls involved back-to-back exposure, gain and LED writes.
 # The Rust core applies these values: this module's globals are passed to the core right before every
 # write request (a change takes effect from the next request).
-VENDOR_MIN_COMMAND_GAP_S = 0.012
+VENDOR_MIN_COMMAND_GAP_S = 0.050
 GROUP_MIN_INTERVAL_S: dict[str, float] = {"exposure": VENDOR_MIN_COMMAND_GAP_S}   # between consecutive writes to the same group (= same UVC property)
 GLOBAL_MIN_GAP_S = VENDOR_MIN_COMMAND_GAP_S     # between any two writes, whatever the control
 WARN_AFTER_TOTAL = 3       # warn when this process's total write count reaches this number, then every this many after

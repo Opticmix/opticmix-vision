@@ -34,6 +34,8 @@ WINDOWED = {"quickstart.py", "live_preview.py", "save_stereo_pairs.py", "play_re
 # Printed only when generated frames came late, i.e. when this machine was too busy to keep 90 fps: whether it is
 # there depends on the load, not on the command (like the numbers, which are not compared either).
 LOAD_ONLY = ("Frames were missed while recording.",)
+# The viewer's first line on Linux, where it never writes a camera control (python -m opticmix_vision.viewer, read-only).
+LINUX_VIEWER_READ_ONLY = "[viewer] read-only: camera controls are not written (l/L e/E g/G a P refused) - always on on Linux"
 
 
 def commands(page: Path) -> list[str]:
@@ -137,6 +139,8 @@ def test_no_camera_commands_run_and_print_what_is_shown(page, tmp_path):
         assert r.returncode == 0, f"{page.name}: {cmd} exited {r.returncode}\n{r.stdout}"
         got, want = ([line for line in lines if line.strip() and not line.startswith(LOAD_ONLY)]
                      for lines in (r.stdout.splitlines(), outputs[cmd]))
+        if name == "opticmix_vision.viewer" and sys.platform.startswith("linux"):   # pages show Windows; Linux:
+            want = [LINUX_VIEWER_READ_ONLY, *want]                                   # always read-only, says so first
         assert len(got) == len(want) and all(map(same, want, got)), \
             f"{page.name}: {cmd}\n-- shown:\n" + "\n".join(want) + "\n-- printed:\n" + "\n".join(got)
     assert not appdata.exists()

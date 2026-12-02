@@ -162,7 +162,7 @@ def test_a_value_the_camera_did_not_keep_is_shown_and_the_slider_snaps_back(app)
         app.source._sim.ignore_writes.discard("gain")
 
 def test_dragging_a_slider_writes_once_on_release_not_on_every_step(app):
-    """쓰기 간격 12 ms(2026-09-28)에서 끌 때마다 쓰면 드래그 한 번이 쓰기 수십 번(0.6 s 에 38회)이 된다 — 놓을 때 한 번."""
+    """쓰기 간격(12 ms 때 0.6 s 에 38회, 2026-12-02 부터 50 ms)에서 끌 때마다 쓰면 드래그 한 번이 쓰기 여러 번이 된다 — 놓을 때 한 번."""
     s = _open(app)
     c = app.source.controls
     be = app.source._sim

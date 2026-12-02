@@ -352,30 +352,84 @@ impl Files {
     }
 }
 
-/// What the recorder and its writing thread share.
+/// What the recorder and its writing threads share.
 struct Shared {
     files: Mutex<Files>,
-    /// The writing thread's first error; every later `write()` returns it.
+    /// The writing threads' first error; every later `write()` returns it.
     error: Mutex<Option<SdkError>>,
     /// Frames the writing thread took off the queue and did not write (the one that failed, and those after it).
     failed: AtomicU64,
     /// Frames the writing thread has taken off the queue (the tests wait for it).
     #[cfg(test)]
     taken: AtomicU64,
+    /// Tests: called with each frame's index before it is encoded — sleeps for `Ok`, fails the encoding for `Err`.
+    #[cfg(test)]
+    encode_hook: Mutex<Option<EncodeHook>>,
 }
+
+#[cfg(test)]
+type EncodeHook = fn(u64) -> std::result::Result<Duration, String>;
 
 /// A lock whose holder panicked still gives the files, as far as they were written, so they can be closed.
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The writing thread: writes the queued frames in order until the recorder drops its end of the queue.
-fn drain(rx: Receiver<(StereoFrame, bool)>, shared: Arc<Shared>, path: PathBuf) {
-    for (frame, brk) in rx {
+/// A frame and its JPEG (or the encoding's error), handed from an encoding thread to the writing thread.
+type Encoded = (StereoFrame, Result<Vec<u8>>);
+/// A queued frame as the writing thread sees it: where its JPEG will come from, and whether it starts after a break.
+type Slot = (Receiver<Encoded>, bool);
+/// A queued frame as an encoding thread sees it: the frame, and where its JPEG goes.
+type Job = (StereoFrame, SyncSender<Encoded>);
+
+/// Encoding threads of a recorder with a queue: one less than the processors (the reading loop keeps one), at
+/// least 1, at most 4 — each encodes a frame on its own; the one writing
+/// thread appends them in the order they were written.
+fn encoders() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, 4)
+}
+
+/// An encoding thread: encodes the frames it takes until the recorder drops its end of the jobs. Skips the work
+/// once writing has failed (the writing thread counts those frames as dropped).
+fn encode_jobs(jobs: Arc<Mutex<Receiver<Job>>>, shared: Arc<Shared>, path: PathBuf) {
+    loop {
+        let job = lock(&jobs).recv(); // the lock is held only while waiting for a job, not while encoding
+        let Ok((frame, done)) = job else { return };
+        let jpeg = if lock(&shared.error).is_some() {
+            Ok(Vec::new())
+        } else {
+            #[cfg(test)]
+            let hook = *lock(&shared.encode_hook);
+            #[cfg(test)]
+            let hook = match hook.map(|h| h(frame.index)) {
+                Some(Ok(d)) => {
+                    std::thread::sleep(d);
+                    Ok(())
+                }
+                Some(Err(m)) => Err(rec_err(m)),
+                None => Ok(()),
+            };
+            #[cfg(not(test))]
+            let hook = Ok(());
+            hook.and_then(|()| encode(&frame, &path))
+        };
+        let _ = done.send((frame, jpeg)); // gone only when the writing thread has ended
+    }
+}
+
+/// The writing thread: appends the queued frames in the order `write` took them — each waits for its own JPEG,
+/// whichever encoding thread finishes first — until the recorder drops its end of the queue.
+fn write_slots(slots: Receiver<Slot>, shared: Arc<Shared>, path: PathBuf) {
+    for (done, brk) in slots {
         #[cfg(test)]
         shared.taken.fetch_add(1, Ordering::SeqCst);
+        let got = done.recv();
         if lock(&shared.error).is_none() {
-            match encode(&frame, &path).and_then(|jpeg| lock(&shared.files).append(&frame, &jpeg, brk)) {
+            let r = match got {
+                Ok((frame, jpeg)) => jpeg.and_then(|jpeg| lock(&shared.files).append(&frame, &jpeg, brk)),
+                Err(_) => Err(rec_err(format!("an encoding thread of {} panicked", path.display()))),
+            };
+            match r {
                 Ok(()) => continue,
                 Err(e) => *lock(&shared.error) = Some(e),
             }
@@ -385,8 +439,11 @@ fn drain(rx: Receiver<(StereoFrame, bool)>, shared: Arc<Shared>, path: PathBuf) 
 }
 
 struct Queue {
-    tx: SyncSender<(StereoFrame, bool)>,
-    thread: JoinHandle<()>,
+    /// The writing thread's queue: one slot per frame taken, in order; `write_queue` slots.
+    slots: SyncSender<Slot>,
+    /// The frames to encode, one per slot (never more than the slots, so it needs no bound of its own).
+    jobs: std::sync::mpsc::Sender<Job>,
+    threads: Vec<JoinHandle<()>>,
 }
 
 /// What is capturing, as the JSON the Python package writes next to its captures (`opticmix_vision.recording.capture_info`,
@@ -476,7 +533,7 @@ fn info_and_controls(device: &mut Device) -> (Value, Option<Arc<Controls>>) {
 /// # fn main() -> opticmix_vision::Result<()> {
 /// use opticmix_vision::{Device, DeviceConfig, Recorder};
 /// let mut cam = Device::open(DeviceConfig::weevia_s1())?;
-/// let mut rec = Recorder::create_with_queue("recording.avi", &mut cam, 64)?; // encodes on its own thread
+/// let mut rec = Recorder::create_with_queue("recording.avi", &mut cam, 64)?; // encodes on its own threads
 /// for _ in 0..450 {
 ///     let frame = cam.read()?;
 ///     rec.write(&frame)?;
@@ -488,12 +545,16 @@ fn info_and_controls(device: &mut Device) -> (Value, Option<Arc<Controls>>) {
 /// ```
 ///
 /// `create`: `write` encodes the frame to JPEG and appends it before it returns. `create_with_queue(.., n)`:
-/// `write` hands a copy of the frame to a writing thread through a queue of `n` frames and returns at once, so
-/// encoding does not hold up the read loop. A frame that finds the queue full is not recorded: it is counted in
-/// `dropped_frames` (and the JSON's), and the frame numbers stay those of the file. An error on the writing thread
-/// is returned by the next `write` (every later one too; nothing more is recorded) or, if none comes, by `close`;
-/// the frames queued after it are counted as dropped. `close` writes the frames still queued first. A queue does
-/// not make an encoder that is slower than the camera keep up: the frames it cannot take are dropped and counted.
+/// `write` hands a copy of the frame to the writing threads through a queue of `n` frames and returns at once, so
+/// encoding does not hold up the read loop. Several encoding threads (one less than the processors, 1 to 4) encode
+/// the queued frames at the same time, and one writing thread appends them to the files in the order `write` took
+/// them — the files are those `create` writes from the same frames. The queue holds `n` frames besides the one
+/// being appended, whether they are still being encoded or not. A frame that finds the queue full is not recorded:
+/// it is counted in `dropped_frames` (and the JSON's), and the frame numbers stay those of the file. An error on the
+/// writing threads (encoding or writing a frame) is returned by the next `write` (every later one too; nothing more
+/// is recorded) or, if none comes, by `close`; the frames queued after it are counted as dropped. `close` encodes
+/// and writes the frames still queued first. A queue does not make encoding or a disk that is slower than the
+/// camera keep up: the frames it cannot take are dropped and counted.
 /// These are the rules and JSON fields (`write_queue`, `dropped_frames`) of the Python package's
 /// `Recorder(queue_frames=)`.
 ///
@@ -588,6 +649,8 @@ impl Recorder {
             failed: AtomicU64::new(0),
             #[cfg(test)]
             taken: AtomicU64::new(0),
+            #[cfg(test)]
+            encode_hook: Mutex::new(None),
         };
         Ok(Recorder {
             path,
@@ -604,23 +667,38 @@ impl Recorder {
         })
     }
 
-    /// `create`, and the frames are encoded and written on a writing thread through a queue of `queue_frames`
-    /// frames (see the type's documentation); 0 is `create`. The JSON's `write_queue` is `queue_frames`.
-    /// Errors: those of `create`, and `SdkError::Recording` when the thread cannot be started.
+    /// `create`, and the frames are encoded on encoding threads and written on a writing thread through a queue of
+    /// `queue_frames` frames (see the type's documentation); 0 is `create`. The JSON's `write_queue` is
+    /// `queue_frames`. Errors: those of `create`, and `SdkError::Recording` when a thread cannot be started.
     pub fn create_with_queue(path: impl AsRef<Path>, device: &mut Device, queue_frames: usize) -> Result<Recorder> {
+        Recorder::create_with_encoders(path, device, queue_frames, encoders())
+    }
+
+    fn create_with_encoders(path: impl AsRef<Path>, device: &mut Device, queue_frames: usize, encoders: usize) -> Result<Recorder> {
         let mut r = Recorder::create(path, device)?;
         if queue_frames == 0 {
             return Ok(r);
         }
         lock(&r.shared.files).info["recording"]["write_queue"] = json!(queue_frames);
-        let (tx, rx) = sync_channel(queue_frames);
+        let (slots, slots_rx) = sync_channel(queue_frames);
+        let (jobs, jobs_rx) = std::sync::mpsc::channel();
+        let jobs_rx = Arc::new(Mutex::new(jobs_rx));
+        let name = r.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut threads = Vec::new();
+        let mut spawn = |what: String, f: Box<dyn FnOnce() + Send>| {
+            std::thread::Builder::new()
+                .name(format!("Recorder {name} {what}"))
+                .spawn(f)
+                .map(|t| threads.push(t))
+                .map_err(|e| rec_err(format!("starting the writing threads: {e}")))
+        };
         let (shared, path) = (r.shared.clone(), r.path.clone());
-        let name = format!("Recorder {}", path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default());
-        let thread = std::thread::Builder::new()
-            .name(name)
-            .spawn(move || drain(rx, shared, path))
-            .map_err(|e| rec_err(format!("starting the writing thread: {e}")))?;
-        r.queue = Some(Queue { tx, thread });
+        spawn("writer".into(), Box::new(move || write_slots(slots_rx, shared, path)))?;
+        for i in 0..encoders.max(1) {
+            let (jobs_rx, shared, path) = (jobs_rx.clone(), r.shared.clone(), r.path.clone());
+            spawn(format!("encoder {i}"), Box::new(move || encode_jobs(jobs_rx, shared, path)))?;
+        }
+        r.queue = Some(Queue { slots, jobs, threads });
         Ok(r)
     }
 
@@ -649,7 +727,7 @@ impl Recorder {
     }
 
     /// Appends one frame: the two eyes side by side, encoded to JPEG, and its times to the CSV — before returning,
-    /// or with a queue (`create_with_queue`) on the writing thread. Does nothing while paused.
+    /// or with a queue (`create_with_queue`) on the writing threads. Does nothing while paused.
     ///
     /// Errors: `SdkError::InvalidValue` for eyes of two sizes or a size other than the first frame's (the frame is
     /// not taken; recording goes on), and after `close` ("recorder is closed"); `SdkError::Recording` when a file
@@ -674,16 +752,23 @@ impl Recorder {
                 let jpeg = encode(frame, &self.path)?;
                 lock(&self.shared.files).append(frame, &jpeg, brk)?;
             }
-            Some(q) => match q.tx.try_send((frame.clone(), brk)) {
-                Ok(()) => {}
-                Err(TrySendError::Full(_)) => {
-                    self.full += 1; // a break still waiting goes with the next frame taken
-                    return Ok(());
+            Some(q) => {
+                let (done, done_rx) = sync_channel(1);
+                match q.slots.try_send((done_rx, brk)) {
+                    Ok(()) => {
+                        if q.jobs.send((frame.clone(), done)).is_err() {
+                            return Err(rec_err(format!("the encoding threads of {} have stopped", self.path.display())));
+                        }
+                    }
+                    Err(TrySendError::Full(_)) => {
+                        self.full += 1; // a break still waiting goes with the next frame taken
+                        return Ok(());
+                    }
+                    Err(TrySendError::Disconnected(_)) => {
+                        return Err(rec_err(format!("the writing thread of {} has stopped", self.path.display())))
+                    }
                 }
-                Err(TrySendError::Disconnected(_)) => {
-                    return Err(rec_err(format!("the writing thread of {} has stopped", self.path.display())))
-                }
-            },
+            }
         }
         self.eye = Some(size);
         self.resumed = false;
@@ -737,10 +822,12 @@ impl Recorder {
             return Ok(());
         }
         if let Some(q) = self.queue.take() {
-            drop(q.tx); // the thread writes what is still queued, then ends
-            if q.thread.join().is_err() {
-                let mut e = lock(&self.shared.error);
-                e.get_or_insert_with(|| rec_err(format!("the writing thread of {} panicked", self.path.display())));
+            drop((q.slots, q.jobs)); // the threads encode and write what is still queued, then end
+            for t in q.threads {
+                if t.join().is_err() {
+                    let mut e = lock(&self.shared.error);
+                    e.get_or_insert_with(|| rec_err(format!("a writing thread of {} panicked", self.path.display())));
+                }
             }
         }
         self.close_files()?;
@@ -1888,6 +1975,88 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "no frame written: no files");
         let e = r.write(&frame(1)).unwrap_err();
         assert!(matches!(&e, SdkError::InvalidValue(m) if m.contains("recorder is closed")), "{e:?}");
+    }
+
+    /// A recorder with a queue of `n` frames, `encoders` encoding threads and `hook` before each encoding.
+    fn hooked_queue(p: &Path, n: usize, encoders: usize, hook: EncodeHook) -> Recorder {
+        let mut d = fake_device();
+        let r = Recorder::create_with_encoders(p, &mut d, n, encoders).unwrap();
+        *lock(&r.shared.encode_hook) = Some(hook);
+        r
+    }
+
+    #[test]
+    fn encoding_threads_finishing_out_of_order_still_write_the_frames_in_order_and_the_bytes_of_create() {
+        let dir = tmp("queue_order");
+        let want = record(&dir, "sync.avi", (0..N).map(frame));
+        let p = dir.join("q.avi");
+        // the first frames take longest, so the later ones are encoded first
+        let mut r = hooked_queue(&p, 16, 4, |i| Ok(Duration::from_millis([120, 60, 30].get(i as usize).copied().unwrap_or(0))));
+        for i in 0..N {
+            r.write(&frame(i)).unwrap();
+        }
+        r.close().unwrap();
+        assert_eq!(csv_hosts(&p), (0..N).map(|i| (i, frame(i).host_ns)).collect::<Vec<_>>(), "the order write() took them in");
+        for ext in ["avi", "csv"] {
+            assert!(std::fs::read(p.with_extension(ext)).unwrap() == std::fs::read(want.with_extension(ext)).unwrap(), "{ext}: not the bytes create() writes");
+        }
+    }
+
+    #[test]
+    fn with_encoders_slower_than_the_frames_the_frames_not_taken_are_counted_as_dropped() {
+        let p = tmp("queue_slow").join("q.avi");
+        let mut r = hooked_queue(&p, 2, 2, |_| Ok(Duration::from_millis(40)));
+        let given: Vec<StereoFrame> = (0..30).map(|i| StereoFrame { host_ns: 1_000_000_000 + i * 11_111_111, index: i, ..frame(i % N) }).collect();
+        for f in &given {
+            r.write(f).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        r.close().unwrap();
+        let (frames, dropped) = (r.frames(), r.dropped_frames());
+        assert!(dropped > 0, "the encoders kept up: the test does not test dropping");
+        assert_eq!(frames + dropped, 30, "every frame given is written or dropped");
+        let hosts: Vec<u64> = csv_hosts(&p).into_iter().map(|(_, t)| t).collect();
+        assert_eq!(hosts.len() as u64, frames);
+        assert!(hosts.windows(2).all(|w| w[0] < w[1]) && hosts.iter().all(|t| given.iter().any(|f| f.host_ns == *t)), "{hosts:?}");
+        let j = json_recording(&p);
+        assert_eq!((j["frames"].as_u64(), j["dropped_frames"].as_u64()), (Some(frames), Some(dropped)));
+    }
+
+    #[test]
+    fn an_encoding_error_is_returned_and_the_frames_after_it_are_dropped_while_those_before_are_written() {
+        let p = tmp("queue_encode_error").join("q.avi");
+        // frame 0 waits, so all six are queued before anything is written
+        let mut r = hooked_queue(&p, 8, 3, |i| match i {
+            0 => Ok(Duration::from_millis(150)),
+            2 => Err("test: frame 2 does not encode".into()),
+            _ => Ok(Duration::ZERO),
+        });
+        for i in 0..N {
+            r.write(&frame(i)).unwrap();
+        }
+        let e = r.close().unwrap_err();
+        assert!(matches!(&e, SdkError::Recording(m) if m.contains("frame 2 does not encode")), "{e:?}");
+        assert_eq!((r.frames(), r.dropped_frames()), (2, 4));
+        assert_eq!(csv_hosts(&p), [(0, frame(0).host_ns), (1, frame(1).host_ns)]);
+        let j = json_recording(&p);
+        assert_eq!((j["frames"].as_u64(), j["dropped_frames"].as_u64(), j["closed"].as_bool()), (Some(2), Some(4), Some(true)));
+    }
+
+    #[test]
+    fn close_waits_for_every_frame_still_encoding() {
+        let p = tmp("queue_close_all").join("q.avi");
+        let mut r = hooked_queue(&p, 32, 2, |_| Ok(Duration::from_millis(20)));
+        for i in 0..N {
+            r.write(&frame(i)).unwrap();
+        }
+        assert!(r.frames() < N, "written before close: the test does not test close");
+        r.close().unwrap();
+        assert_eq!((r.frames(), r.dropped_frames()), (N, 0));
+        assert_eq!(csv_hosts(&p).len() as u64, N);
+        let j = json_recording(&p);
+        assert_eq!((j["frames"].as_u64(), j["closed"].as_bool()), (Some(N), Some(true)));
+        let mut cam = Device::open_recording(&p).unwrap();
+        (0..N).for_each(|i| assert_pixels(&cam.read().unwrap(), i));
     }
 
     #[test]

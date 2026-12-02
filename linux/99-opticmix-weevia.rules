@@ -1,0 +1,12 @@
+# Weevia S1 (Opticmix): members of the "video" group may open the camera's V4L2 nodes (/dev/videoN).
+#
+# The camera reports the USB IDs 1d6b:0200. 1d6b is the Linux Foundation's vendor ID, which other
+# devices use too, so the rule also requires the node's V4L2 name to contain "WN Dual Camera"
+# (the name the SDK finds the camera by).
+#
+# Install:
+#   sudo cp 99-opticmix-weevia.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+# then unplug the camera and plug it back in, and add yourself to the group:
+#   sudo usermod -aG video $USER    (log out and back in)
+SUBSYSTEM=="video4linux", ATTR{name}=="*WN Dual Camera*", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0200", GROUP="video", MODE="0660"

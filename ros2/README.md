@@ -58,12 +58,25 @@ y left, z up, with its origin at the left eye.
   `--break-system-packages` is needed on Ubuntu 24.04 and newer, where pip refuses to write into the system
   Python otherwise. This is how our Jazzy run installed it (in a container, as root).
   On Ubuntu 22.04 (ROS 2 Humble) pip does not know that option: leave it out. Humble's `numpy` (1.21) is
-  older than the wheel's `numpy>=1.24` requirement; Humble has not been run with the camera.
+  older than the wheel's `numpy>=1.24` requirement (the SDK's tests of 0.0.10 passed with it without the camera, see
+  Docker); Humble has not been run with the camera.
 
-  The wheel is **experimental**: it has been run on one Ubuntu 26.04 machine with one camera, and camera
-  controls on Linux have not been verified and are not supported.
+  On Linux the SDK supports capture, and reading the numeric controls' ranges and defaults, on one verified setup
+  only (one unit, Ubuntu 26.04.1, x86_64, USB connected directly); writing camera controls on Linux is not verified and
+  not supported. apt's OpenCV (4.6.0 on Jazzy, 4.5.4 on Humble) is older than the wheel's `opencv-python>=4.14`;
+  FFV1 recording with OpenCV before 4.14 can fail (see the SDK changelog).
 
 Replay (see below) needs neither the camera nor `opticmix_vision`.
+
+## Linux permissions
+
+The driver opens the camera's `/dev/videoN` as the user running `ros2 launch`. Without `sudo`, that user needs
+read and write access to it: on Ubuntu add the user to the `video` group (`sudo usermod -aG video $USER`, then
+log out and back in). For systems whose udev rules do not give video devices to that group, the SDK has a rule
+file for the Weevia S1 only, `linux/99-opticmix-weevia.rules` in the opticmix-vision repository (`sdk/linux/` here);
+how to install it and how it was checked: the SDK README, section "Linux permissions". The SDK opening the camera
+without root has been run with the camera through the desktop seat's access (SDK README); this driver as a user other
+than root is not counted in that check.
 
 ## Build
 
@@ -84,7 +97,59 @@ colcon test
 colcon test-result --verbose
 ```
 
-The last line should read `Summary: 27 tests, 0 errors, 0 failures, 0 skipped`.
+The last line should read `Summary: 28 tests, 0 errors, 0 failures, 0 skipped`.
+
+## Docker
+
+`docker/Dockerfile.jazzy` (ROS 2 Jazzy, Ubuntu 24.04) and `docker/Dockerfile.humble` (ROS 2 Humble, Ubuntu 22.04)
+build this package on Docker's official `ros` images (`ros:<distro>-ros-base`), with the dependencies listed in
+`package.xml` (rosdep), and install `opticmix-vision` 0.0.10 from PyPI without its pip dependencies, so that ROS keeps
+the numpy and OpenCV from apt. apt's OpenCV (4.6.0 on Jazzy, 4.5.4 on Humble) is older than the wheel's
+`opencv-python>=4.14`; FFV1 recording with OpenCV before 4.14 can fail (see the SDK changelog). Build from this folder
+(`ros2/`):
+
+```bash
+docker build -f docker/Dockerfile.jazzy -t weevia-ros:jazzy .
+```
+
+Run it with the camera at `/dev/videoN` on the host:
+
+```bash
+docker run --rm -it --ipc=host --device /dev/videoN:/dev/video0 weevia-ros:jazzy
+```
+
+- The image starts `camera.launch.py`. To pass launch arguments or run something else, put the command after the
+  image name, for example `weevia-ros:jazzy ros2 launch weevia_ros camera.launch.py left_camera_info:=/cal/left.yaml ...`
+  with the files mounted by `-v <folder>:/cal`.
+- `--device /dev/videoN:/dev/video0` passes the camera in as `/dev/video0`, the launch's default `device:=0`.
+- The container runs as root. To run it as another user, add
+  `--user $(id -u):$(id -g) --group-add $(getent group video | cut -d: -f3)` (the host's numeric ID of the `video` group).
+- `--ipc=host`: the launch's Fast DDS profile uses a 64 MB shared-memory segment, and Docker gives a container 64 MB of
+  `/dev/shm`. Without `--ipc=host`, `ros2 topic hz` in the same container logged `Failed to create segment`.
+  Our Jazzy camera runs (Tested configurations) used `--ipc=host --net=host`; `--shm-size` has not been tried.
+
+The base images are built from [osrf/docker_images](https://github.com/osrf/docker_images) (Apache-2.0); like any
+image, they contain Ubuntu and ROS 2 packages under those packages' own licenses.
+
+Without the camera (2026-12-01, Ubuntu 26.04.1 host, Docker 29.1.3, no device passed in), both images built, and in
+each `colcon test` printed `Summary: 28 tests, 0 errors, 0 failures, 0 skipped`, `import opticmix_vision` worked
+with apt's numpy and OpenCV (Jazzy: numpy 1.26.4, OpenCV 4.6.0; Humble: numpy 1.21.5, OpenCV 4.5.4), and the SDK's
+own tests of the v0.0.10 tag passed against the installed wheel (885 passed in each; the rest skipped or, for two
+tests that read the source tree, left out). Replaying generated frames (`fps:=90.0`, one run each, counted for 20 s
+by a C++ subscriber), the left and right images arrived at:
+
+| Image | without `--ipc=host` | with `--ipc=host` |
+|---|---|---|
+| Jazzy | 71.7 / 45.9 messages/s | 90.0 / 90.0 messages/s |
+| Humble | 80.9 / 71.7 messages/s | 90.1 / 90.1 messages/s |
+
+On Humble, the generated message code checks an image's data byte by byte unless it is an `array.array` (about 100 ms
+for one side-by-side frame); the nodes pass an `array.array`. Before that change the Humble replay reached about
+8 messages/s.
+
+Not run with the camera: these two images, SDK 0.0.10 in a container, renaming the device (`/dev/videoN:/dev/video0`),
+running as a user other than root. (The 2026-11-22 Jazzy camera runs used another image, as root, with
+`--device /dev/video0`.)
 
 ## Run without calibration
 
@@ -156,7 +221,7 @@ kill -INT -- -$LAUNCH_PID
 
 ## Known issues
 
-- **Docker: run with `--ipc=host`.** Our Jazzy run used it; running without it has not been tried.
+- **Docker: run with `--ipc=host`** (see Docker).
 
 - **Camera controls on Linux are not verified and not supported.** Exposure, gain and illuminator controls have
   not been run on Linux. The driver does not call them.
@@ -183,8 +248,13 @@ kill -INT -- -$LAUNCH_PID
 
 Run on 2026-11-22 with one Weevia S1 (firmware version not recorded), connected directly over USB SuperSpeed to
 an Ubuntu 26.04 (kernel 7.0) mini PC. PipeWire and WirePlumber were stopped during the runs. The driver was
-built from an earlier commit of this package, before calibration files became optional; that change was
-checked without the camera (tests on generated frames) and has not been rerun with the camera.
+built from an earlier commit of this package, before calibration files became optional and before image data was
+passed as array.array (PR #152); both changes were checked without the camera (tests on generated frames). On
+2026-12-02 (one Weevia S1 unit, one PC, ROS 2 Lyrical, Ubuntu 26.04, USB connected directly, two runs after separate
+USB re-inserts)
+`camera.launch.py` delivered a left and a right image in each run and left no process after SIGINT; the workspace's
+note of its source, copied after the runs, names a commit that includes both changes. The ROS 2 driver stays
+experimental.
 
 | Configuration | What was run | Result |
 |---|---|---|
