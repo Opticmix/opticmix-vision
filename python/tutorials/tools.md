@@ -294,7 +294,9 @@ the bottom.
   back to the camera's value.
 - `Writes this session` at the bottom counts every control write by the process.
 - `Reset to defaults…` lists what differs from the device defaults and writes only after you press `Reset`.
-  Resetting to defaults has not yet been run against the camera.
+  The `Reset` button itself has not been run with the camera; the same reset through
+  `python -m opticmix_vision.presets load defaults` is verified on one setup only (see the package README, Camera
+  controls).
 - `Save preset…` writes every readable control to a JSON file, starting in the preset folder; it only reads.
 - `Load preset…` lists the presets saved from this camera's model (and `Other file…`), then shows what would
   change and how many writes that is, and writes only after you press `Load` — in one `set_many()` call, like

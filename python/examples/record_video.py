@@ -33,7 +33,10 @@ frames only; not run with the camera.
 The .csv and .json take the video's name without its extension, so --lossless writes recording_lossless.*
 by default, apart from recording.*; a --out whose name another recording (or a .npz) already has
 is refused rather than overwrite that recording's .csv and .json.
-The lossless file's pixel values: generated frames only; not run with the camera.
+The lossless file's pixel values: with the camera, 90 frames from Device.read(), written to an FFV1 file and read
+back by this package, were equal in both eyes in each of two USB re-insert cycles (one Weevia S1 unit, Windows 11,
+one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel), and 90 of 90 again with the published 0.0.11
+wheel (2026-12-04); not checked with a second decoder.
 
 --backend msmf (Windows) opens the Weevia S1 through Media Foundation, found by name in its list (--device N
 names the index yourself), so the CSV's driver_ns is filled; the controls then go through OpenCV's fallback (no

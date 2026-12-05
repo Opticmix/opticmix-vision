@@ -1,5 +1,76 @@
 # Changelog
 
+## 0.0.12 — 2026-12-06
+
+### Changed
+
+- Documentation: one eye stopping when the stream is reopened has been seen on Linux too (2026-12-05, one Weevia
+  S1 unit, one PC; cause not established). The README section "One eye goes black or stops moving" adds it;
+  `ros2/README.md` Known issues and Tested configurations no longer say the stop has not been reproduced on Linux;
+  the C library README adds the 2026-12-02 connection whose read stopped; the top-level `README.md` and the README's install
+  line and Linux section point to the known issue.
+- Documentation: `reset_to_defaults()` / `python -m opticmix_vision.presets load defaults` is now marked verified on
+  one setup only (one Weevia S1 unit, Windows 11, two-level USB hub, the published 0.0.11 wheel, 2026-12-03, once)
+  in the README, `API.md` and the `presets list` output, replacing "not yet run against the camera" (0.0.11). Not run: Linux, a second unit, a direct USB connection, the C library's reset. Loading a preset that
+  writes values and the explorer's Reset to defaults button are unchanged.
+- Documentation: the Linux camera runs of 2026-12-02 (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected
+  directly, the published 0.0.10 wheel and crate, two USB re-insert cycles) are now in the README, `API.md`, the
+  tutorials and the Rust crate README for `doctor --open`, recording and playback, the frame statistics and 2D
+  export, marked "verified on one setup only" (the ledger rows took Linux into their verified scope on
+  2026-12-02); they replace "not verified on Linux", "Rust recording on Linux has not been run", "Not run with a
+  camera: Linux left/right" and "Not run with a camera: Linux; a second unit" there.
+- Documentation: the control writes of 2026-12-03 through the Rust core (one Weevia S1 unit, Windows 11, the
+  published 0.0.11 wheel and the 0.0.11 C library) are listed under the README controls table and in the IR
+  illuminator section, not counted as verified; they replace "the Rust implementation (since 0.0.3) has not yet
+  been verified against the camera" there and in the top-level `README.md`, tutorials 05 and 06, `examples/set_controls_once.py`
+  and the package docstring. Preset loading ("run without a camera only") now says what ran with the camera once,
+  including that the open after the preset load stopped with the SDK left eye all 0. "The 0.0.11 wheel itself has not been run with
+  the camera" is replaced: it has, on Windows, for those writes.
+- Documentation (C/C++ preview README): the one-time control write call and `set_controls_once.cpp` now say they were
+  run with the camera (gain, two USB re-insert cycles, 2026-12-03, not verified).
+- Documentation: the read-only camera runs of the published 0.0.11 wheel (one Weevia S1 unit, Windows 11, one PC,
+  two-level USB hub, two USB re-insert cycles, 2026-12-04, the examples of the v0.0.11 release) are added where the
+  0.0.7 wheel is named for `doctor --open`, recording and playback and reading the controls; `play_recording.py`
+  real-time pacing and `--speed 2` ran (the pace was not timed); MJPG and FFV1 frame counts (FFV1 about 33 frames
+  per second, the read-and-record loop rate); Media Foundation driver times through the Python path do not show
+  when a frame arrived. C/C++ preview README: recording and seeking verified with the 0.0.11 build in two cycles;
+  the preview label stays.
+- Documentation: README controls table, sharpness: "image effect not measured" is replaced by the result of
+  one measurement (one Weevia S1 unit, Windows 11, the 0.0.11 wheel, 2026-12-03): writes read back equal; an effect
+  on the image has not been confirmed (the image statistic measured changed by at most 1.0 %, less than the 5 % the
+  test required), and the note that the table was measured with the earlier Python implementation now names this
+  row as the exception.
+- Documentation: README controls table, gain: "28 is kept; 16 was kept on one day and read back as 0 on another,
+  and 8 read back as 0 once — cause not known yet" is replaced by "Once, 8 was accepted and read back as 0 while auto
+  exposure was on (one unit, earlier Python implementation); the cause is not known. Gain writes with manual exposure
+  are not counted as verified (see the Rust-core writes under the table)".
+- Documentation (Linux): opening the camera as a user other than root with access from the desktop seat is now
+  "verified on one setup only" (Ubuntu 26.04, one PC, one Weevia S1 unit, four runs, 2026-12-02; was "has been run
+  with the camera") in the README section "Linux permissions" and in `ros2/README.md`. The top-level `README.md` names the
+  Linux runs of 2026-12-02 (`doctor --open`, recording and playback, the frame statistics, 2D export, opening without
+  root) next to capture and reading the controls. `examples/export_recording.py` and the Rust `export_recording`
+  example replace "Not run with a camera: Linux left/right" and "Not run with a camera: Linux" with the Linux run of
+  2026-12-02, in the README's words; the Rust crate README no longer says `estimated_missed_frames()` was verified with
+  the camera on Windows only.
+- Documentation (Linux): the README section "Calibration", its list "What is in this package" and tutorial 08:
+  `calib check` with the camera is now "verified on Linux, on one setup only (one Weevia S1 unit, Ubuntu, one PC, USB
+  connected directly, 2026-12-05, two runs after separate USB re-inserts, no control written by the SDK)"; on
+  Windows it has been run without a camera only. Installing a file and reading it back through `cam.calibration` has
+  been run on Linux on one unit (2026-12-05); "Installing and reading the file this way is not counted as verified."
+  They replace "`calib check` has been run without a camera only (generated frames and generated PNG pairs); not run
+  with the camera" and "Installing by label, Linux, and two cameras on one computer have not been run".
+- ROS 2 package (still experimental): `ros2/README.md` adds recording a bag in MCAP: `ros2 bag record -s mcap` of the
+  left and right `image_raw` and `camera_info` topics, and one message of `ros2 bag play` of it received on the left image topic (only the first message was checked),
+  verified on one setup only (one Weevia S1 unit, one PC, ROS 2 Lyrical, Ubuntu 26.04, USB connected directly, the
+  published SDK 0.0.10 wheel, two runs after separate USB re-inserts, 2026-12-02).
+
+### Added
+
+- C/C++ preview: a Linux x86_64 build of the C library (`opticmix_vision-c-<version>-linux-x86_64.tar.gz`) is
+  attached to the GitHub release next to the Windows zip from 0.0.12, as a preview. It has been checked without a
+  camera only; it has not been run with the camera on Linux (an earlier build has, not counted as verified: see its
+  README). Its README no longer says "no Linux build is attached to this release".
+
 ## 0.0.11 — 2026-12-02
 
 ### Changed

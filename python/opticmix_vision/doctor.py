@@ -32,8 +32,8 @@ firmware version (the USB device revision, bcdDevice, is shown instead; how it r
 has not been verified), and no known temperature readout.
 
 --open (DirectShow, the default backend; its report includes everything the doctor prints without --open):
-verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB
-re-insertions, read-only. Not verified on Linux.
+verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB
+re-insertions, read-only. On Linux: verified on one setup only (2026-12-02, the published 0.0.10 wheel).
 """
 from __future__ import annotations
 

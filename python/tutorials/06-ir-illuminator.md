@@ -65,8 +65,9 @@ after = average(cam, a.frames)
 
 - The ceiling of 96 was seen on two units; the dead zone and the onset were swept on one. **0–16 is off.**
   Light first appears at **24** and grows to **96**. Values above 96 are ignored. These figures were measured
-  with the earlier Python implementation; the Rust implementation (since 0.0.3) has not yet been verified
-  against the camera.
+  with the earlier Python implementation. Through the Rust core (the published 0.0.11 wheel, one unit, Windows 11,
+  one open, 2026-12-03; not counted as verified) 24, 16 and 0 read back as written, 24 lit part of the scene and 16
+  next to none; 96 written over 0 in the same open did not change the image (a later open was lit).
 - A readback only means the driver accepted the number. Check the image — and frame mean is a poor check
   here, because the illuminator lights part of the field of view. That is why the example also prints the
   share of pixels that changed by more than 10.

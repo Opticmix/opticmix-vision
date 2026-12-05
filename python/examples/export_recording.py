@@ -32,8 +32,11 @@ An MJPG recording does not hold the camera's pixel values: the PNGs hold what it
 Run with generated recordings, and with a camera recording once on Linux, from source before release. On Windows
 with one camera (one PC, 2-level USB hub, 2026-11-25, 0.0.7): from MJPG and FFV1 camera recordings it wrote 800x800
 8-bit left/right images; covering one lens at a time (left and right as seen from behind the camera, looking
-where it looks) removed the scene from the SDK eye of the same name. Not run with a camera: Linux left/right; a
-second unit.
+where it looks) removed the scene from the SDK eye of the same name. On Linux, verified on one setup only
+(2026-12-02, one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel, two USB
+re-insert cycles): from MJPG and FFV1 camera recordings it wrote 800x800 8-bit left/right images; covering the left,
+then the right lens removed the scene from the SDK eye of the same name (which lens was covered is the operator's
+statement). Not run with a camera: a second unit.
 
 Needs: opencv-python (installed with opticmix-vision).
 Writes to the camera: no camera is opened.

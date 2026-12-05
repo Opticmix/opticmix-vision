@@ -1,6 +1,6 @@
 # opticmix-vision API reference
 
-Reference for the public Python API of `opticmix_vision` 0.0.11. It lists every
+Reference for the public Python API of `opticmix_vision` 0.0.12. It lists every
 public name, with its signature as `inspect.signature` reports it. What has been
 run against the camera, and on which platform, is stated in [README.md](README.md)
 and not repeated here.
@@ -38,7 +38,7 @@ works. `opticmix_vision.__all__`:
 
 | Name | Defined in |
 |---|---|
-| `__version__` | package — the version string, `"0.0.11"` |
+| `__version__` | package — the version string, `"0.0.12"` |
 | `Device`, `DeviceConfig`, `DeviceError`, `EndOfRecording`, `NegotiatedMode`, `StereoFrame`, `split_stereo`, `LAYOUTS`, `LR_ORDERS` | [`opticmix_vision.device`](#opticmix_visiondevice) |
 | `LedControl`, `LedControlUnavailable`, `DEFAULT_LED_PROP` | [`opticmix_vision.led`](#opticmix_visionled) |
 | `Controls`, `ControlInfo`, `WriteResult`, `ControlsUnavailable`, `ControlStateError`, `CONTROLS`, `write_counts`, `reset_write_counts` | [`opticmix_vision.controls`](#opticmix_visioncontrols) |
@@ -186,7 +186,7 @@ is the time the frame was read back, unless `playback.recorded_time` is set (the
 is the time recorded in the CSV). A compressed (MJPG) recording does not have the
 camera's pixel values; the lossless (FFV1) file keeps the pixel values the SDK
 delivered (with the camera: 90 frames from `Device.read()`, written to an FFV1 file and read back by this package, were equal in both eyes in each of two USB re-insert cycles — one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel; not checked with a second decoder).
-Recording with `Recorder` and reading a recording back, seeking and looping: verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"). The speed factor (`set_speed`): not verified; pausing: generated frames only; not run with the camera. The Rust crate (`opticmix-vision`: `Recorder`, `Device::open_recording`) writes and plays the same MJPG `.avi` files, CSV and JSON; it neither writes nor plays FFV1, and its recordings name a checked V4L2 clock `v4l2_monotonic` in the CSV. Rust recording and playback on Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an external USB disk; cause not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same late and missed counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the capture code before 0.0.10.
+Recording with `Recorder` and reading a recording back, seeking and looping: verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"). The speed factor (`set_speed`, at 2) and real-time pacing: run with the published 0.0.11 wheel in two USB re-insert cycles (2026-12-04), ending without an error — the pace was not timed; pausing: generated frames only; not run with the camera. The Rust crate (`opticmix-vision`: `Recorder`, `Device::open_recording`) writes and plays the same MJPG `.avi` files, CSV and JSON; it neither writes nor plays FFV1, and its recordings name a checked V4L2 clock `v4l2_monotonic` in the CSV. Rust recording and playback on Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an external USB disk; cause not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same late and missed counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the capture code before 0.0.10.
 
 Raises `DeviceError` when the file does not exist.
 
@@ -241,7 +241,7 @@ One stereo frame (frozen dataclass).
 | `host_ns` | host monotonic clock (`time.perf_counter_ns()`) taken right after the frame was read. It is not a device timestamp. `time.perf_counter_ns()` gives now on the same clock (the Rust crate's `host_ns` is another clock: its `host_now_ns()`, from 0.0.8) |
 | `index` | frame number counted by this `Device`, from 0 (from a recording: the frame's number in the file). It is not a device counter |
 | `driver_ns` | the operating system capture driver's time stamp for the frame, in ns, as OpenCV passes it on in `CAP_PROP_POS_MSEC` (OpenCV 4.13 sources: `cap_msmf.cpp`, `cap_v4l.cpp`), converted back to whole driver units. `None` with DirectShow — OpenCV returns -1 there, and DirectShow is the Weevia S1 default on Windows (`DeviceConfig.weevia_s1(backend="msmf")` gives Media Foundation; see "Media Foundation through OpenCV" below) — and for a recording, unless `Playback.recorded_time` is set: then the value recorded in its CSV. Opened through MSMF, the camera controls are the OpenCV fallback (no ranges or defaults, no `power_line_frequency` or `low_light_compensation`): that is the price of this time stamp |
-| `driver_clock` | the clock `driver_ns` is on, `None` exactly when it is: `"media_foundation"` = the sample time (100 ns units) Media Foundation's source reader gives with the converted sample OpenCV receives (see below). On one PC (Windows 11) with one camera (2026-11-24, once) the first Media Foundation time was about 364,400 s — not the start of streaming; on this PC it was within a few seconds of Python's `time.perf_counter_ns()` (compared across two runs by file times, not within one process), but what the clock's zero is has not been established. Use differences between frames, not the absolute value; `"v4l2"` = the V4L2 buffer time stamp (microseconds) — OpenCV does not pass on the buffer's clock flag, so whether it is `CLOCK_MONOTONIC` is not checked (the Rust crate checks it); `"v4l2_monotonic"` = only when playing back a recording the Rust crate wrote (`Playback.recorded_time`): the Rust crate's name in the CSV for a V4L2 time it checked to be on `CLOCK_MONOTONIC`, kept apart from `"v4l2"`. Rust recording on Linux has not been run |
+| `driver_clock` | the clock `driver_ns` is on, `None` exactly when it is: `"media_foundation"` = the sample time (100 ns units) Media Foundation's source reader gives with the converted sample OpenCV receives (see below). On one PC (Windows 11) with one camera (2026-11-24, once) the first Media Foundation time was about 364,400 s — not the start of streaming; on this PC it was within a few seconds of Python's `time.perf_counter_ns()` (compared across two runs by file times, not within one process), but what the clock's zero is has not been established. Use differences between frames, not the absolute value; `"v4l2"` = the V4L2 buffer time stamp (microseconds) — OpenCV does not pass on the buffer's clock flag, so whether it is `CLOCK_MONOTONIC` is not checked (the Rust crate checks it); `"v4l2_monotonic"` = only when playing back a recording the Rust crate wrote (`Playback.recorded_time`): the Rust crate's name in the CSV for a V4L2 time it checked to be on `CLOCK_MONOTONIC`, kept apart from `"v4l2"`. Rust recording on Linux: verified on 2026-12-02, on one setup only (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, crates.io 0.0.10, two USB re-insert cycles); its CSV named the clock `v4l2_monotonic` |
 | `driver_sequence` | the driver's frame sequence number. Always `None` here: OpenCV does not pass on the V4L2 sequence number, and Media Foundation has none. The Rust crate gives it on Linux, with `Device::driver_missed_frames()` counting the gaps, and also `driver_time_source` (start of exposure or end of frame, as the V4L2 driver reports it in the buffer flags, which OpenCV does not pass on) |
 
 None of the times is a camera (device) time: the camera sends no clock this package reads. Whether a
@@ -366,7 +366,7 @@ two frames in a row are read. For a recording, the recorded rate.
 With the camera, Python Device printed the three after 90 frames in two USB re-insert cycles (one Weevia S1 unit,
 Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel): late_frames 3 and 4,
 estimated_missed_frames 3 and 4, actual_fps 91.0 and 89.3. The Rust crate has the same three:
-`Device::late_frames()`, `estimated_missed_frames()` and `actual_fps()` (With the camera, the `Device` and `Recorder` statistics in Python and Rust equalled a recount of the same run in separate USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, Python with the published 0.0.8 wheel, Rust from source, 2026-11-26). Not verified: Linux, a second unit, a direct USB connection.). Rust counts every sample, including those `read_raw()` returns,
+`Device::late_frames()`, `estimated_missed_frames()` and `actual_fps()` (With the camera, the `Device` and `Recorder` statistics in Python and Rust equalled a recount of the same run in separate USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, Python with the published 0.0.8 wheel, Rust from source, 2026-11-26). Not verified: a second unit, a direct USB connection on Windows, a USB hub on Linux. Verified on Linux, on one setup only: on 2026-12-02 (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel and crate, two USB re-insert cycles) the four equalled the recount in both runs — the camera part of that check only.). Rust counts every sample, including those `read_raw()` returns,
 those that did not decode and one on which `read()` ends with an error; Python counts the frames `read()` returns.
 
 #### `Device.repeated_frames`
@@ -1141,7 +1141,7 @@ The next generated frame (eye size = the calibration's).
 ## `opticmix_vision.recording`
 
 Recording frames to a file, playing a recording back, and the capture-info JSON
-saved next to captures. Recording with `Recorder` and reading a recording back, seeking and looping: verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"). The speed factor (`set_speed`): not verified; pausing: generated frames only; not run with the camera.
+saved next to captures. Recording with `Recorder` and reading a recording back, seeking and looping: verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"). The speed factor (`set_speed`, at 2) and real-time pacing: run with the published 0.0.11 wheel in two USB re-insert cycles (2026-12-04), ending without an error — the pace was not timed; pausing: generated frames only; not run with the camera.
 The Rust crate (`opticmix-vision`: `Recorder`, `Device::open_recording`) writes and plays the same MJPG `.avi` files, CSV and JSON; it neither writes nor plays FFV1, and its recordings name a checked V4L2 clock `v4l2_monotonic` in the CSV. Rust recording and playback on Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an external USB disk; cause not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same late and missed counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the capture code before 0.0.10.
 
 A recording is three files with the same name. The `.csv` and `.json` are named
@@ -1167,7 +1167,7 @@ other builds not checked). With the 4.12 and 4.13 wheels, writing grayscale fram
 to FFV1 failed now and then (`cv2.error` on a frame, with cv2 alone too, without this
 package; one PC, generated frames); with 4.14 and 5.1 it did not in the same test.
 Whether the failure is in OpenCV or in the FFmpeg its wheel bundles has not been
-established; other OpenCV versions and Linux have not been run. With OpenCV before 4.14 `write()`
+established; this failure test (generated frames) has not been run with other OpenCV versions or on Linux. With OpenCV before 4.14 `write()`
 then raises `RuntimeError` saying to upgrade OpenCV (`pip install -U opencv-python`)
 or record MJPG; the recording is closed with the frames written before it (read back after a failure with the 4.13 wheel and cv2 alone; with 4.12 not checked).
 
@@ -1427,7 +1427,7 @@ times recorded in the recording's CSV), a copy of the recording's JSON as `captu
 `frames.npz` (`left`, `right`, `host_ns`, as `examples/capture_dataset_npz.py` writes it). From an MJPG recording
 the PNGs hold what it decodes to, not the camera's pixel values. A recording without its `.csv` has no recorded
 times: `host_ns` in `pairs.csv` is then frame number / the file's frame rate and the driver columns are empty, and
-the example prints a line saying so. Run with generated recordings, and with a camera recording once on Linux, from source before release. On Windows with one camera (one PC, 2-level USB hub, 2026-11-25, 0.0.7): from MJPG and FFV1 camera recordings it wrote 800x800 8-bit left/right images; covering one lens at a time (left and right as seen from behind the camera, looking where it looks) removed the scene from the SDK eye of the same name. Not run with a camera: Linux left/right; a second unit.
+the example prints a line saying so. Run with generated recordings, and with a camera recording once on Linux, from source before release. On Windows with one camera (one PC, 2-level USB hub, 2026-11-25, 0.0.7): from MJPG and FFV1 camera recordings it wrote 800x800 8-bit left/right images; covering one lens at a time (left and right as seen from behind the camera, looking where it looks) removed the scene from the SDK eye of the same name. On Linux, verified on one setup only (2026-12-02, one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel, two USB re-insert cycles): from MJPG and FFV1 camera recordings it wrote 800x800 8-bit left/right images; covering the left, then the right lens removed the scene from the SDK eye of the same name (which lens was covered is the operator's statement). Not run with a camera: a second unit.
 
 ---
 
@@ -1846,8 +1846,7 @@ and writes controls in the camera's control order, Python in the file's (the
 files both write are in that order); a file it cannot read is `SdkError::Preset`
 (here `OSError`), and for a file that is not JSON the parser's words differ.
 Loading writes several controls at once — see README, "Camera controls": write
-once at startup. `load_preset`: run without a camera only (simulated controls);
-writing presets with the Rust crate has not been run with the camera.
+once at startup. `load_preset`: run without a camera only (simulated controls). Writing through this crate's own examples has not been run on the camera; the same write code, through the 0.0.11 Python wheel and C library, has (not counted as verified; see the Python README, Camera controls).
 
 A preset file:
 
@@ -1884,7 +1883,9 @@ those are not touched. The device values in the example above are illustrative.
 
 `"defaults"`: on the command line, `load defaults` is
 `Controls.reset_to_defaults()` (the camera's own defaults; auto/manual modes are
-left alone; not yet run against the camera). It is not a file.
+left alone; verified on one setup only: one Weevia S1 unit, Windows 11, two-level USB hub, the published
+0.0.11 wheel, 2026-12-03, once — the three values that differed were written and read back as written; not run:
+Linux, a second unit, a direct USB connection). It is not a file.
 
 ### `PresetError`
 
@@ -2083,7 +2084,7 @@ or `--synthetic`. The report's Camera section then begins with that USB location
 The explorer's top bar shows the same USB line for the Weevia S1 (VID:PID, USB
 device revision, link speed, no serial), read without opening the camera.
 
-`doctor --open` (its report includes everything the doctor prints without `--open`): verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only; not verified on Linux. `--open --backend msmf` has been run with the camera once (one PC, one camera, 2026-11-25, OpenCV 4.13.0: the repeated-images finding said 276 of 904); `--json` without `--open` has been run with the camera on one PC: on 2026-11-24 (one camera, the 0.0.5 wheel) it gave the same report as JSON, with `"synthetic": false`, the Weevia S1 in the Media Foundation list and no findings; on 2026-11-25 in two more runs (one camera, not known to be the unit of 2026-11-24), exit code 0. The other `--backend` values: run without a camera only
+`doctor --open` (its report includes everything the doctor prints without `--open`): verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. On Linux: verified on 2026-12-02, on one setup only (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel, two USB re-insert cycles): 265 and 260 frames in 3 s, neither eye repeating the previous image, control writes by the SDK 0 before and after. `--open --backend msmf` has been run with the camera once (one PC, one camera, 2026-11-25, OpenCV 4.13.0: the repeated-images finding said 276 of 904); `--json` without `--open` has been run with the camera on one PC: on 2026-11-24 (one camera, the 0.0.5 wheel) it gave the same report as JSON, with `"synthetic": false`, the Weevia S1 in the Media Foundation list and no findings; on 2026-11-25 in two more runs (one camera, not known to be the unit of 2026-11-24), exit code 0. The other `--backend` values: run without a camera only
 (generated frames, and fake device lists on Windows and Linux).
 
 ---

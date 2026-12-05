@@ -7,8 +7,9 @@ Public modules:
   device       open the camera, grab frames, split stereo (`Device`, `DeviceConfig`, `split_stereo`)
   led          IR flood illuminator control (UVC Backlight; control range 0-96, measured on two units)
   controls     every UVC control the camera advertises: read, range/default, write guard (`Controls`).
-               Measured with the earlier Python implementation; the Rust implementation (since 0.0.3) has
-               not yet been verified against the camera.
+               Writes measured with the earlier Python implementation; through the Rust core (since 0.0.3)
+               not counted as verified, except `reset_to_defaults()` (verified on one setup only)
+               (see the README, Camera controls).
   calib        install and read a per-unit calibration file (preview)
   recording    record frames (MJPG or lossless FFV1) with a CSV of frame times and a JSON of the mode and
                control values; play a recording back (seek, speed, loop, pause) through Device
@@ -41,7 +42,7 @@ from .controls import (
 )
 from .led import DEFAULT_LED_PROP, LedControl, LedControlUnavailable
 
-__version__ = "0.0.11"
+__version__ = "0.0.12"
 
 __all__ = [
     "__version__",

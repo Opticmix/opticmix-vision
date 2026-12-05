@@ -16,9 +16,10 @@ pip install opticmix-vision
 
 On Windows x64 this installs a wheel — one abi3 wheel for Python 3.10 and newer;
 installed and tested on 3.10, 3.12 and 3.14 (no camera). The same file is
-attached to the GitHub release [v0.0.11](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.11).
+attached to the GitHub release [v0.0.12](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.12).
 On Windows, verified on Windows 11 only. On Linux x86_64 it installs a
-manylinux wheel — capture and reading the numeric controls' ranges and defaults supported on one verified setup, control writes not supported; see Linux below.
+manylinux wheel — capture and reading the numeric controls' ranges and defaults supported on one verified setup (the published 0.0.9 wheel and crate), control writes not supported; see Linux below.
+Known issue, on Windows and on Linux: one eye sometimes stops when the stream is reopened; cause not established — see [When something goes wrong](#when-something-goes-wrong).
 There is no wheel for macOS, and macOS has not been run. Elsewhere pip tries to
 build from source: Rust 1.88 or newer (on Windows also the Microsoft C++ Build
 Tools). A source install has been checked on Linux x86_64 only (Debian 12
@@ -30,6 +31,7 @@ container, Python 3.11, Rust 1.88.0, no camera).
 Ubuntu 26.04.1 (kernel 7.0.0-44), x86_64, USB connected directly, the published 0.0.9 wheel and crate, two USB
 re-insert cycles (2026-11-28; what was run is below). Not verified: a second unit, other distributions or kernels,
 a USB hub, ARM (e.g. Jetson). Finding the camera by name (`DeviceConfig.weevia_s1()` without `device=`) ran in the same two cycles with one camera connected; refusing two cameras of the same name has not been run.
+Known issue, on Windows and on Linux: one eye sometimes stops when the stream is reopened; cause not established — see [When something goes wrong](#when-something-goes-wrong).
 
 From 0.0.4, PyPI also has a Linux
 x86_64 wheel (`manylinux2014_x86_64`: glibc 2.17 or newer, Python 3.10 or newer),
@@ -70,10 +72,11 @@ The rule matches the USB IDs `1d6b:0200` together with a V4L2 name containing
 `WN Dual Camera`: 1d6b is the Linux Foundation's vendor ID, which other devices
 use too, so the IDs alone are not enough.
 
-Opening the camera as a user other than root has been run with the camera on
-2026-12-02 (Ubuntu 26.04, one PC, one Weevia S1 unit, four runs): a user not in
-the `video` group, with access from the desktop seat (an ACL on `/dev/video0`)
-and no Weevia rule installed, read frames without `sudo`. Not run with the
+Opening the camera as a user other than root, with access from the desktop seat:
+verified on 2026-12-02, on one setup only (Ubuntu 26.04, one PC, one Weevia S1
+unit, four runs): a user not in the `video` group, with access from the desktop
+seat (an ACL on `/dev/video0`) and no Weevia rule installed, read frames without
+`sudo`. Not run with the
 camera: access through the `video` group, through the rule, or in a container. The rule was checked without the camera: `udevadm test`
 (systemd 259, Ubuntu 26.04.1) on a made-up sysfs tree laid out like the camera's
 applied its group and mode, and did not apply them when the V4L2 name or the USB
@@ -129,15 +132,31 @@ in the same cycles: 1600x800 MJPG at 90 fps negotiated; by the host clock 89.6 a
 300 frames (Python, the camera opened with `DeviceConfig.weevia_s1()`, found by name) and 91.0 over 450 frames
 (Rust), no repeated frame.
 
+Verified on Linux on 2026-12-02, on one setup only (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, x86_64, the published 0.0.10 wheel and crate, two runs after separate USB re-inserts):
+
+- `python -m opticmix_vision.doctor --open`: 265 and 260 frames in 3 s, neither eye repeating the previous
+  image, control writes by the SDK 0 before and after;
+- recording and playback: `record_video.py` wrote 854 and 892 frames (MJPG, 10 s) and 188 and 205 frames
+  (FFV1); each recording's `.json` frame count equalled its `.csv` rows and the frames `play_recording.py`
+  read back. The Rust `record_video` wrote 449 and 448 frames; Rust `play_recording`, Python
+  `play_recording.py` and `DeviceConfig.recording` read the same count back, and its `.csv` names the clock
+  `v4l2_monotonic`;
+- frame statistics: the `Device` and `Recorder` statistics in Python and Rust equalled a recount of the same
+  run in both runs (the camera part of that check only);
+- 2D export: `save_stereo_pairs.py`, `capture_dataset_npz.py`, `export_recording.py` (MJPG and FFV1
+  recordings) and the Rust `export_recording` wrote 800x800 8-bit images, as many pairs as `pairs.csv` rows;
+  in one connection with the left lens covered and one with the right, the covered eye showed no scene on
+  all five (which lens was covered is the operator's statement).
+
+This does not cover the recorders of later releases (0.0.11 and later): they have not been run with the camera
+on Linux.
+
 Not verified on Linux:
 
 - writing camera controls, and the illuminator — not verified and not supported;
 - listing the cameras with their USB IDs and link speed (`devices.list_devices()`,
   from 0.0.7) — not run with the camera on Linux;
-- the viewer, the explorer and the other examples — of the examples, `measure_fps.py`, `record_video.py`,
-  `play_recording.py`, `save_stereo_pairs.py` and `open_by_usb_location.py` have been run
-  once with one camera (2026-11-25) (`list_controls.py`: see the paragraph above), and `export_recording.py` with a camera recording once, from source
-  before release;
+- the viewer, the explorer and the other examples — `measure_fps.py` and `open_by_usb_location.py` have been run once with one camera (2026-11-25) (`list_controls.py`: see the paragraph above);
 - a second unit, other distributions or kernels, a USB hub, ARM (e.g. Jetson), and more than one camera.
 
 ## Quickstart
@@ -161,13 +180,13 @@ Each frame carries `host_ns`, the host clock when it was read. For the capture d
 (`frame.driver_ns`), open with `DeviceConfig.weevia_s1(backend="msmf")` on Windows — the camera is found by
 name in the Media Foundation list, and its controls are then the OpenCV fallback (no ranges or defaults) — or
 use V4L2 on Linux; DirectShow, the Windows default, gives none. `python examples/measure_fps.py --backend msmf`
-prints both. On one PC (Windows 11) with one camera (2026-11-24, once) the first Media Foundation time was about 364,400 s — not the start of streaming; on this PC it was within a few seconds of Python's `time.perf_counter_ns()` (compared across two runs by file times, not within one process), but what the clock's zero is has not been established. Use differences between frames, not the absolute value. Through MSMF, OpenCV asks Media Foundation for RGB, and the time is that converted sample's; run with the camera once (one PC, one camera, 2026-11-24): through MSMF 276 of 900 frames per eye repeated the previous image while the driver-time intervals were 11.11 ms (mean, min and max) — `driver_ns` does not show whether a new image arrived; cause not established. DirectShow: 0 of 900 and 0 of 450; Rust (Media Foundation, no conversion): 0 of 450, driver-time intervals 0.01 to 16.90 ms (mean 11.23). See `StereoFrame` in `API.md`.
+prints both. On one PC (Windows 11) with one camera (2026-11-24, once) the first Media Foundation time was about 364,400 s — not the start of streaming; on this PC it was within a few seconds of Python's `time.perf_counter_ns()` (compared across two runs by file times, not within one process), but what the clock's zero is has not been established. Use differences between frames, not the absolute value. Through MSMF, OpenCV asks Media Foundation for RGB, and the time is that converted sample's; run with the camera once (one PC, one camera, 2026-11-24): through MSMF 276 of 900 frames per eye repeated the previous image while the driver-time intervals were 11.11 ms (mean, min and max) — `driver_ns` does not show whether a new image arrived; cause not established. With the published 0.0.11 wheel (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insert cycles, 2026-12-04): `measure_fps.py --backend msmf` printed driver-time intervals of 11.11 ms in both cycles while 281 and 277 of 900 frames repeated the previous image in both eyes — through this Python path the driver time does not show when a frame arrived. DirectShow: 0 of 900 and 0 of 450; Rust (Media Foundation, no conversion): 0 of 450, driver-time intervals 0.01 to 16.90 ms (mean 11.23). See `StereoFrame` in `API.md`.
 V4L2 (Linux): `examples/measure_fps.py` has been run with the camera once (one PC, one camera, 2026-11-25,
 the 0.0.6 wheel).
 
 `examples/quickstart.py` runs this end to end; `python -m opticmix_vision.viewer`
 and `python -m opticmix_vision.explorer` open the same camera in a window.
-Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/tutorials/README.md)
+Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/tutorials/README.md)
 (the `tutorials/` folder next to this README).
 
 In the viewer, `s` saves a left/right PNG pair and `v` starts and stops a
@@ -213,7 +232,7 @@ frames, and how many frames came late or are estimated missing:
 `Device.actual_fps`, `Device.late_frames` (an interval over 1.5 frame periods) and
 `Device.estimated_missed_frames`. They are estimated from host times (`host_ns`),
 not read from a device frame counter, so a late frame can be delivery jitter rather
-than a lost frame. With the camera, the `Device` and `Recorder` statistics in Python and Rust equalled a recount of the same run in separate USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, Python with the published 0.0.8 wheel, Rust from source, 2026-11-26). Not verified: Linux, a second unit, a direct USB connection.
+than a lost frame. With the camera, the `Device` and `Recorder` statistics in Python and Rust equalled a recount of the same run in separate USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, Python with the published 0.0.8 wheel, Rust from source, 2026-11-26). Not verified: a second unit, a direct USB connection on Windows, a USB hub on Linux. Verified on Linux, on one setup only: on 2026-12-02 (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel and crate, two USB re-insert cycles) the four equalled the recount in both runs — the camera part of that check only.
 The `LED …  exp …  gain …` line shows the values the viewer knows, and ends with
 `(as opened + viewer's writes)`: every control is read from the camera once when the viewer opens, then changed only by the viewer's
 own keys and presets (the value read back after each write). The `.json` of `s` and
@@ -270,7 +289,7 @@ for — read `cam.mode` rather than assuming. Request the fourcc: without
 
 `cam.controls` covers every control the camera advertises — the same set the Windows driver's property
 page (and the vendor's AMCap tool) shows. Ranges and defaults come from the device, not from this package.
-Reading the controls, with the ranges and defaults the camera reports: verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. Writing them: measured with the earlier Python implementation; with the Rust implementation (since 0.0.3) writes have not yet been verified against the camera.
+Reading the controls, with the ranges and defaults the camera reports: verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. Writing them: measured with the earlier Python implementation. Writes through the Rust core (since 0.0.3; the 0.0.11 wheel uses it) are not counted as verified; what they have been run for with the camera is listed below the table.
 
 ```python
 cfg = DeviceConfig.weevia_s1()
@@ -285,8 +304,8 @@ with Device(cfg) as cam:
 | control | kind | on this camera |
 |---|---|---|
 | brightness, contrast, gamma | int | 0–100; image effect not verified |
-| sharpness | int | 0–100; image effect not measured |
-| gain | int | 0–255. 28 is kept; 16 was kept on one day and read back as 0 on another, and 8 read back as 0 once — cause not known yet |
+| sharpness | int | 0–100. An effect on the image has not been confirmed: in one measurement (one Weevia S1 unit, Windows 11, the 0.0.11 wheel, 2026-12-03) writes of 100, 0 and 28 read back equal, and the image statistic measured (Laplacian variance) changed by at most 1.0 %, less than the 5 % the test required |
+| gain | int | 0–255. Once, 8 was accepted and read back as 0 while auto exposure was on (one unit, earlier Python implementation); the cause is not known. Gain writes with manual exposure are not counted as verified (see the Rust-core writes under the table) |
 | backlight_compensation | int | the IR illuminator — see below |
 | exposure | int | −13–0 in the driver's units (`log2_s_nominal`); not converted to time, because −3 ran at 35–38 fps where 125 ms would give 8 |
 | auto_exposure | `manual`/`auto` | readable here (OpenCV reports −1). Switching back to `auto` once froze one eye for about 1 s; it recovered by itself |
@@ -297,8 +316,7 @@ with Device(cfg) as cam:
 Focus, zoom, pan, tilt and iris are not advertised — the lens is mechanically fixed. The driver still answers
 for iris, which is why AMCap shows that row; the SDK does not expose it.
 
-The table was measured with the earlier Python implementation; the Rust implementation (since 0.0.3) has not
-yet been verified against the camera.
+The table was measured with the earlier Python implementation, except the sharpness row. Writes through the Rust core, not counted as verified: on 2026-12-03 (one Weevia S1 unit, Windows 11, one PC, two-level USB hub; the published 0.0.11 wheel through DirectShow, and for `gain` 28 → 40 the 0.0.11 C library) these writes read back as written — `backlight_compensation` 24, 16 and 0 in one open; `sharpness` 100, 0 and 28 in two runs; `gain` 28 → 40 in two USB re-insert cycles; and once, a preset load back to the earlier values (50 → 96, 0 → 28, −3 → −5). The `reset_to_defaults()` write of the same day (`backlight_compensation` 96 → 50, `gain` 28 → 0, `exposure` −5 → −3) is verified on one setup only (see below). Only for the illuminator and sharpness writes was the image measured, one control at a time (see IR illuminator; for sharpness an effect on the image has not been confirmed — see its row).
 
 **Writing is risky on this camera.** On the units we have tested, a control write has occasionally been
 followed by one eye's stream stopping until the USB cable was re-inserted. Every write goes through one guard: equal values are skipped, requests inside
@@ -308,14 +326,17 @@ write once when released and the viewer's keys once you stop pressing, so a drag
 The guard does not make writes safe. **Write once at startup.** Right after an exposure change the two eyes can
 disagree in brightness for about 90 ms (measured on one unit) — drop those frames before stereo matching or
 training. Writing exposure while
-`auto_exposure` is `auto` raises `ControlStateError`; give both in one `set_many`. Measured with the earlier Python implementation; the Rust implementation (since 0.0.3) has not yet been verified against the camera.
+`auto_exposure` is `auto` raises `ControlStateError`; give both in one `set_many`. The 90 ms figure was measured with the earlier Python implementation and has not been re-measured through the Rust core. Through the Rust core (the 0.0.11 wheel, one unit, 2026-12-03, once), the open after a preset load that wrote three controls stopped with the SDK left eye all 0; the same stop has also followed opens with no write (see "One eye goes black or stops moving").
 
 A `written` result only means the driver accepted the value. Every write is read back:
 `result.readback` is what the camera reports afterwards and `result.kept` says whether it matches — on
-this camera a gain of 8 was accepted and read back as 0 while auto exposure was on. Measured with the earlier Python implementation; the Rust implementation (since 0.0.3) has not yet been verified against the camera.
+this camera a gain of 8 was accepted and read back as 0 while auto exposure was on (measured with the earlier Python implementation). Through the Rust core, the writes listed under the table read back as written.
 
-`plan_reset()` lists what differs and writes nothing; `reset_to_defaults()` writes those values — not yet
-run against the camera. It leaves auto/manual modes alone. `snapshot()`/`restore()` undo your own changes.
+`plan_reset()` lists what differs and writes nothing; `reset_to_defaults()` writes those values — verified on
+one setup only (one Weevia S1 unit, Windows 11, two-level USB hub, the published 0.0.11 wheel, 2026-12-03, once,
+`python -m opticmix_vision.presets load defaults`): it wrote the three values that differed, each read back as
+written, and the next open read the same three values, at 32.7 frames per second. Not run: Linux, a second unit,
+a direct USB connection, the C library's reset. It leaves auto/manual modes alone. `snapshot()`/`restore()` undo your own changes.
 
 Presets keep a set of values in a file. `c.save_preset(path)` reads every control (value, units, the
 auto/manual modes) into JSON with the camera model and the SDK version; `c.plan_preset(path)` lists what
@@ -325,9 +346,12 @@ units or a value out of range raise `PresetError` with nothing written. Controls
 sensor are saved but not written unless `include_mono=True`, as with `plan_reset()`. On the command line,
 `python -m opticmix_vision.presets save NAME` / `load NAME` / `list` / `show NAME` use a preset folder beside
 the calibration folder; the explorer's Settings window has Save preset… and Load preset…, and the viewer has
-the `n` / `p` / `P` keys and `--preset NAME` (below). Run without a
-camera only; writing a preset to the camera writes several controls at once — see **Write once at startup**
-above.
+the `n` / `p` / `P` keys and `--preset NAME` (below). With the camera, not counted as verified: loading a
+preset equal to the camera's values wrote nothing (one unit, Windows 11, from source, 2026-11-24, once); loading
+one that differed in three controls wrote them and they read back as written (one unit, Windows 11, the published
+0.0.11 wheel, 2026-12-03, once), and the next open stopped with the SDK left eye all 0. The viewer's and the
+explorer's preset keys and buttons: not run with the camera. Writing a preset to the camera writes several
+controls at once — see **Write once at startup** above.
 
 The old OpenCV-style `cam.set_prop("CAP_PROP_EXPOSURE", -5)` goes through the same guard. It takes whole
 numbers for integer controls: `set_prop("CAP_PROP_GAIN", 28.5)` raises `ValueError`.
@@ -335,7 +359,7 @@ numbers for integer controls: `set_prop("CAP_PROP_GAIN", 28.5)` raises `ValueErr
 On Windows the SDK talks to DirectShow directly (no extra dependency), and it reads controls while OpenCV
 streams. If that fails, it falls back to OpenCV, which has no power line frequency, no
 low-light compensation and no ranges — `cam.controls.backend_note` says so. The property page opened by
-AMCap or `CAP_PROP_SETTINGS` writes outside the guard. Measured with the earlier Python implementation; the Rust implementation (since 0.0.3) has not yet been verified against the camera.
+AMCap or `CAP_PROP_SETTINGS` writes outside the guard. Reading through DirectShow with the Rust core: verified with the published 0.0.7 wheel (above); the fallback to OpenCV: measured with the earlier Python implementation.
 
 ## IR illuminator
 
@@ -353,7 +377,7 @@ on one. **0–16 is off** — no pixel rose more than 10 DN above the off frame.
 Light first appears at **24** and grows to **96**. Values above 96 are ignored; 112, 128 and
 255 all read back as 96. So the usable range is 24–96, and the normalized
 0.0–1.0 interface takes `value_range=(0, 96)` and rounds to a whole number before writing.
-The figures in this paragraph: measured with the earlier Python implementation; the Rust implementation (since 0.0.3) has not yet been verified against the camera.
+The figures in this paragraph: measured with the earlier Python implementation. Through the Rust core (the published 0.0.11 wheel, one unit, Windows 11, one open, 2026-12-03; not counted as verified): 24, 16 and 0 read back as written; at 24 part of the scene was lit (3.3 % and 4.5 % of the left and right image, against the image at 0) and at 16 next to none (under 0.01 %); values above 96 were not written. Switching on from 0 within one open was not shown: 96 written over 0 read back 96 and the image did not change in that open; a later open was lit.
 
 A readback only means the driver accepted the number. Check the image — and note
 that frame mean is a poor check here, because the illuminator lights part of a
@@ -370,7 +394,7 @@ frames (`python -m opticmix_vision.explorer --synthetic`): the window, keys and
 saving run with nothing attached; the camera's own capture path does not. It is a
 generator, not measured data. The examples
 that open a camera, other than `quickstart.py`, take `--synthetic` as well;
-`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/examples/README.md).
+`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/examples/README.md).
 
 A recording written by `examples/record_video.py` or the viewer's `v` key can be read
 back the same way as the camera: `Device(DeviceConfig.recording("recording.avi"))` — see
@@ -385,10 +409,12 @@ step one frame, `[`/`]` jump one second, `-`/`+` change the speed, the bar under
 image seeks, and the window stays on the last frame until `q`. `cam.playback` also
 gives the late / missed estimates over the whole recording, and `status`
 (`"playing"`, `"paused"`, `"ended"`). `play_recording.py` reading a recording back, seeking and
-looping: verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub,
-two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"); the speed factor: not verified; pausing and playback in the viewer:
-generated recordings only (`record_video.py --synthetic`). Every public name is in
-[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/API.md).
+looping: verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub,
+two USB re-insertions, read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"); real-time pacing and the speed factor at 2: run with the published 0.0.11 wheel in the same two cycles (2026-12-04), ending without an error — the pace was not timed; pausing and playback in the viewer:
+generated recordings only (`record_video.py --synthetic`). With the published 0.0.11 wheel (same scope, 2026-12-04),
+`record_video.py` recorded 832 and 855 MJPG frames in 10 s (83 and 85 per second), and with `--lossless` 325 and 336 FFV1 frames — about
+33 per second, the read-and-record loop rate; `play_recording.py` read each back with the same count. Every public name is in
+[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/API.md).
 
 ## Calibration
 
@@ -407,7 +433,8 @@ Downloading a file by the label under the camera is not available yet.
 The file is checked before it is installed (format, and that it carries an
 S1-NNNN serial) and stored under that serial: `%APPDATA%\opticmix\calib\` on
 Windows; on Linux `$XDG_CONFIG_HOME/opticmix/calib/` or `~/.config/opticmix/calib/`
-(not run on Linux). After that:
+(on Linux, installing a file and reading it back through `cam.calibration` has been run on one unit,
+2026-12-05 — see the end of this section). After that:
 
 ```python
 from opticmix_vision import Device, DeviceConfig
@@ -463,9 +490,11 @@ camera's. **It shows the numbers only; there is no pass/fail threshold.** With t
 few matches it says so and exits with code 2. From Python, `calib.check(cam)`
 returns the same numbers as a `CheckResult`; `examples/calibration_check.py` shows
 it. If the median is far above the 0.44 px below, the file may be another unit's:
-compare its serial with the label on the camera. `calib check` has been run
-without a camera only (generated frames and generated PNG pairs); not run with the
-camera.
+compare its serial with the label on the camera. `calib check` with the camera:
+verified on Linux, on one setup only (one Weevia S1 unit, Ubuntu, one PC, USB connected
+directly, 2026-12-05, two runs after separate USB re-inserts, no control written by the SDK) — see the
+end of this section. On Windows it has been run without a camera only (generated frames and
+generated PNG pairs); not run with the camera.
 
 **When more than one file is installed** (or with `--all`, or `--file` given more
 than once), `calib check` reads the frames once and prints one row per file —
@@ -482,8 +511,18 @@ it in an earlier check, installed with `calib add <file>` and read back through
 camera, 97.9 % of matches had positive disparity; with the eyes swapped, 7.9 %).
 On one other camera the same file gave 30.4 px. Both values came from the
 calculation `calib check` runs, before the command existed; they tell a file that
-fits from one that does not, and are not a precision figure. Installing by label,
-Linux, and two cameras on one computer have not been run.
+fits from one that does not, and are not a precision figure. Installing by label
+and two cameras on one computer have not been run.
+
+Run against the camera on Linux (one Weevia S1 unit, Ubuntu, one PC, USB connected directly,
+2026-12-05, two runs after separate USB re-inserts, no control written by the SDK), with a file made for
+that unit as the only installed file. `calib check` read it through `cam.calibration` and gave
+medians of 0.48 and 0.71 px, with 98.9 and 99.4 % of matches at positive disparity (0.4 % with
+the eyes swapped). Installing and reading the file this way is not counted as verified.
+`calib check --all`, with two other units' files given by `--file`, printed 0.58 and 0.76 px for
+that unit's file and 11.90 and 11.00 px and 24.95 and 24.32 px for the other two, and named that
+unit's file as the smallest median in both runs — verified on that setup only. These, too, are
+not a precision figure.
 
 ## When something goes wrong
 
@@ -492,7 +531,7 @@ Linux, and two cameras on one computer have not been run.
   (VID:PID, USB device revision, link speed) and the installed calibration — without
   opening the camera. `python -m opticmix_vision.doctor --open` also opens it and adds
   the mode, 3 s of frame timing, stalled eyes and every control's value and range; it
-  writes no control. `doctor --open` (its report includes everything the doctor prints without `--open`): verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only; not verified on Linux.
+  writes no control. `doctor --open` (its report includes everything the doctor prints without `--open`): verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. On Linux: verified on 2026-12-02, on one setup only (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel, two USB re-insert cycles): 265 and 260 frames in 3 s, neither eye repeating the previous image, control writes by the SDK 0 before and after.
 - **One eye goes black or stops moving.** On the units we have tested, one eye's
   stream has occasionally stopped; re-inserting the USB cable brought it back.
   `read()` raises `DeviceError` saying which eye once it has sent the byte-identical
@@ -507,6 +546,10 @@ Linux, and two cameras on one computer have not been run.
   second) and the estimated missed frames, exited normally and raised no error; the recording after the next
   re-insertion had 906 frames at 90.5 per second. The cause has not been established. Look at both eyes and
   the arrival rate of a recording before relying on it.
+  Seen on Linux too: on 2026-12-05 (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the
+  published 0.0.11 wheel, no control written by the SDK), while the camera was opened and closed repeatedly, the left eye
+  was black on consecutive opens and `read()` raised `DeviceError` for the left eye; it came back during a later
+  open without a USB re-insert. The cause has not been established.
 - **The frame rate is far below 90.** Check that the mode is MJPG (`cam.mode`).
 - **"… frames repeated the previous image in both eyes, read through OpenCV's Media Foundation
   backend".** On one PC with one camera (2026-11-24), 276 of 900 frames per eye read with
@@ -601,7 +644,7 @@ Linux, and two cameras on one computer have not been run.
 We reply to issues and email within 2 business days (Korea time).
 
 We aim to release about once a month; what changed in each release is in
-[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/CHANGELOG.md).
+[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/CHANGELOG.md).
 
 ## What is in this package, and what is not
 
@@ -609,11 +652,13 @@ Run against the camera: capture, stereo split, the illuminator, and camera
 controls — all fourteen read through the native path on one unit (with ranges
 and defaults, while streaming). Native writes have been checked on one unit for power line
 frequency and the auto-exposure mode; writes of exposure, gain and the
-illuminator were checked earlier through OpenCV. Reading the fourteen controls, with the ranges and defaults the camera reports: also verified with the published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. The published 0.0.8 wheel, installed from PyPI into a new environment (its sha256 checked against PyPI's), has been run with the camera once (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, after one USB re-insertion, read-only): it opened the camera by name at 1600x800 MJPG, read 300 frames at 90.7 frames per second with neither eye repeating, read the fourteen controls with their ranges and defaults, and wrote none. The 0.0.11 wheel itself has not been run with the camera. The writes: measured with the earlier Python implementation; with the Rust implementation (since 0.0.3) they have not yet been verified against the camera.
-2D export (left/right PNG pairs from save_stereo_pairs.py and the viewer's s key, an .npz from capture_dataset_npz.py, PNG pairs from MJPG and FFV1 camera recordings with export_recording.py, PGM pairs from an MJPG camera recording with the Rust export_recording): verified with the published 0.0.7 wheel (Rust: the crates.io 0.0.7 source) on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. Every image was one eye at 800x800, 8-bit gray; the counts equalled the rows of pairs.csv where there is one and, for the exports, the rows of the recording's CSV; covering one lens at a time (left and right as seen from behind the camera, looking where it looks) removed the scene from the SDK eye of the same name. Not verified: Linux, a second unit, a direct USB connection.
-Calibration files (install and read): run on two cameras on Windows, once each —
-see Calibration. The calibration check (`calib check`): run without a camera only
-(generated frames); not run with the camera. `calib show`: run without a camera
+illuminator were checked earlier through OpenCV. Reading the fourteen controls, with the ranges and defaults the camera reports: also verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. The published 0.0.8 wheel, installed from PyPI into a new environment (its sha256 checked against PyPI's), has been run with the camera once (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, after one USB re-insertion, read-only): it opened the camera by name at 1600x800 MJPG, read 300 frames at 90.7 frames per second with neither eye repeating, read the fourteen controls with their ranges and defaults, and wrote none. The published 0.0.11 Windows wheel has been run with the camera for the control writes of 2026-12-03 (one Weevia S1 unit, Windows 11, one PC, two-level USB hub), and, writing no control, in two USB re-insert cycles on 2026-12-04 (the same unit, PC and hub; the examples of the v0.0.11 release, and for the capture an internal check): the doctor (with `--open`), MJPG and FFV1 recording and reading back (the same frame count; seeking, looping), capture through DirectShow (300 frames at about 90 frames per second) with the controls read, and the fourteen controls' ranges and defaults — verified. Control writes are not part of that. The writes: measured with the earlier Python implementation; through the Rust core, what has been run is listed under Camera controls (not counted as verified, except `reset_to_defaults()`, verified on one setup only).
+2D export (left/right PNG pairs from save_stereo_pairs.py and the viewer's s key, an .npz from capture_dataset_npz.py, PNG pairs from MJPG and FFV1 camera recordings with export_recording.py, PGM pairs from an MJPG camera recording with the Rust export_recording): verified with the published 0.0.7 wheel (Rust: the crates.io 0.0.7 source) on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. Every image was one eye at 800x800, 8-bit gray; the counts equalled the rows of pairs.csv where there is one and, for the exports, the rows of the recording's CSV; covering one lens at a time (left and right as seen from behind the camera, looking where it looks) removed the scene from the SDK eye of the same name. Not verified: a second unit, a direct USB connection on Windows, a USB hub on Linux. Verified on Linux, on one setup only (2026-12-02, one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel and crate, two USB re-insert cycles): the same read-back for all of these but the viewer's s key, and covering the left, then the right lens removed the scene from the SDK eye of the same name (which lens was covered is the operator's statement).
+Calibration files (install and read): run on two cameras on Windows, once each, and on
+one unit on Linux (2026-12-05, two USB re-insert cycles; not counted as verified) — see
+Calibration. The calibration check (`calib check`): verified on Linux, on one setup only (one
+Weevia S1 unit, 2026-12-05, two USB re-insert cycles) — see Calibration; on Windows run without
+a camera only (generated frames). `calib show`: run without a camera
 only (made-up calibration files); not run with the camera.
 
 **Not in this package:** rectification, depth and hand tracking.
@@ -642,6 +687,6 @@ extension. Install the wheel into that environment as well.
 
 ## License
 
-Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/LICENSE). The compiled extension also contains Rust
+Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/LICENSE). The compiled extension also contains Rust
 crates under MIT / Apache-2.0; their notices are in
-[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.11/python/THIRD_PARTY_NOTICES.txt).
+[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/THIRD_PARTY_NOTICES.txt).

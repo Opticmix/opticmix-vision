@@ -62,8 +62,9 @@ y left, z up, with its origin at the left eye.
   Docker); Humble has not been run with the camera.
 
   On Linux the SDK supports capture, and reading the numeric controls' ranges and defaults, on one verified setup
-  only (one unit, Ubuntu 26.04.1, x86_64, USB connected directly); writing camera controls on Linux is not verified and
-  not supported. apt's OpenCV (4.6.0 on Jazzy, 4.5.4 on Humble) is older than the wheel's `opencv-python>=4.14`;
+  only (one unit, Ubuntu 26.04.1, x86_64, USB connected directly, the published 0.0.9 wheel and crate); writing camera
+  controls on Linux is not verified and not supported. Known issue: one eye sometimes stops when the stream is reopened
+  (see Known issues). apt's OpenCV (4.6.0 on Jazzy, 4.5.4 on Humble) is older than the wheel's `opencv-python>=4.14`;
   FFV1 recording with OpenCV before 4.14 can fail (see the SDK changelog).
 
 Replay (see below) needs neither the camera nor `opticmix_vision`.
@@ -75,7 +76,7 @@ read and write access to it: on Ubuntu add the user to the `video` group (`sudo 
 log out and back in). For systems whose udev rules do not give video devices to that group, the SDK has a rule
 file for the Weevia S1 only, `linux/99-opticmix-weevia.rules` in the opticmix-vision repository (`sdk/linux/` here);
 how to install it and how it was checked: the SDK README, section "Linux permissions". The SDK opening the camera
-without root has been run with the camera through the desktop seat's access (SDK README); this driver as a user other
+without root through the desktop seat's access is verified on one setup only (SDK README); this driver as a user other
 than root is not counted in that check.
 
 ## Build
@@ -225,16 +226,15 @@ kill -INT -- -$LAUNCH_PID
 
 - **Camera controls on Linux are not verified and not supported.** Exposure, gain and illuminator controls have
   not been run on Linux. The driver does not call them.
-- **One eye can freeze when the stream is reopened.** After the camera stream is closed and opened again, one
-  eye sometimes keeps sending the same image. The cause is not resolved. `sbs_splitter` reports it on
-  `/diagnostics` (`eye stall`, level ERROR, for example `left eye sent the same image for 90 frames`;
-  checked on generated frames, it has not fired with the camera).
-  Seen on Windows. On Linux, 20 reopens (3 s each) left neither eye frozen, but the freeze has not been
-  reproduced on Linux, so this does not show that Linux is free of it.
+- **One eye sometimes stops when the stream is reopened.** Seen through the SDK on Windows, and on Linux on
+  2026-12-05 (one unit, one PC). Cause not established. The ROS driver reports a stopped eye on /diagnostics
+  (status `eye stall`, level ERROR, for example `left eye sent the same image for 90 frames`; checked on generated
+  frames; it has not fired with the camera).
 - **Tools started outside the launch need the same DDS profile.** With `use_shm_profile:=true` (default) the
   launch points `FASTRTPS_DEFAULT_PROFILES_FILE` at the bundled Fast DDS profile, which enlarges the
   shared-memory segment for 1600×800 images. `rviz2`, `ros2 bag` and other tools you start yourself need the
-  same variable (untested):
+  same variable. `ros2 bag record` and `ros2 bag play` were run with it (and `FASTDDS_DEFAULT_PROFILES_FILE`) set to
+  this file on 2026-12-02 (see Tested configurations); running them without it, and `rviz2`, have not been tried:
 
   ```bash
   export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix weevia_ros)/share/weevia_ros/config/fastdds_shm.xml
@@ -253,16 +253,21 @@ passed as array.array (PR #152); both changes were checked without the camera (t
 2026-12-02 (one Weevia S1 unit, one PC, ROS 2 Lyrical, Ubuntu 26.04, USB connected directly, two runs after separate
 USB re-inserts)
 `camera.launch.py` delivered a left and a right image in each run and left no process after SIGINT; the workspace's
-note of its source, copied after the runs, names a commit that includes both changes. The ROS 2 driver stays
-experimental.
+note of its source, copied after the runs, names a commit that includes both changes. Recording a bag in MCAP,
+verified on one setup only in the same two runs (the published SDK 0.0.10 wheel): while `camera.launch.py` ran,
+`ros2 bag record -s mcap` of the left and right `image_raw` and `camera_info` topics wrote a bag that `ros2 bag info`
+showed as storage `mcap` with 753 and 772 messages, more than zero for each of the four topics; after the launch was
+stopped, a subscriber on the left image topic received one message from `ros2 bag play` of it (the check stops at the
+first message; whether every recorded message plays back was not checked). The ROS 2 driver stays experimental.
 
 | Configuration | What was run | Result |
 |---|---|---|
 | SDK wheel (a candidate build of 0.0.3 from the same source), Ubuntu 26.04 | 20 s capture, 1600×800 MJPG 90 fps negotiated | both eyes changed on every frame; about 85.6 unique frames/s (our measurement script), 88.95/s by kernel buffer count; no kernel USB errors |
 | ROS 2 Lyrical, Ubuntu 26.04 | `camera.launch.py` with calibration files, 3 runs | image topic received at a mean of 86.9–88.3 messages/s (30 s each) |
 | ROS 2 Jazzy user space (Docker), Ubuntu 26.04 host kernel | the same, 2 runs | driver ran; image topic received at about 82 messages/s |
+| ROS 2 Lyrical, Ubuntu 26.04 (2026-12-02) | `ros2 bag record -s mcap` of the left and right `image_raw` and `camera_info` topics, then `ros2 bag play` after the launch was stopped, 2 runs | storage `mcap`, 753 and 772 messages, every topic more than zero; after the launch was stopped, one replayed message was received on the left image topic (first message only checked) |
 | Stopping | SIGINT to the launch's process group, 5 times (Lyrical 3, Jazzy 2) | no process left running |
-| Reopening | stream opened and closed 20 times, 3 s each | neither eye stopped — we have not reproduced the stop on Linux, so this does not show it cannot happen |
+| Reopening | stream opened and closed 20 times, 3 s each | neither eye stopped in these 20 (2026-11-22); the stop has since been seen on Linux through the SDK (2026-12-05) — see Known issues |
 
 Not run with the camera: running without calibration files, ROS 2 Humble, Ubuntu 22.04 or 24.04 as the host, camera controls on Linux, depth and
 point-cloud accuracy, more than one camera, long runs. SIGTERM was checked only on replayed generated frames.

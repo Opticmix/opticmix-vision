@@ -7,8 +7,10 @@ Usage:
 
 The illuminator is the UVC backlight-compensation control: off up to 16, light from 24, ceiling 96
 (see IR illuminator in the README). This example uses value_range=(0, 96): --level 0.0-1.0 maps onto
-it, rounded to a whole number. Measured with the earlier Python implementation; the Rust
-implementation (since 0.0.3) has not yet been verified against the camera.
+it, rounded to a whole number. Measured with the earlier Python implementation. Through the Rust core (the
+published 0.0.11 wheel, one unit, Windows 11, one open, 2026-12-03; not counted as verified): 24, 16 and 0 read
+back as written, 24 lit part of the scene and 16 next to none; 96 written over 0 read back 96 and did not change
+the image in that open (a later open was lit).
 
 The readback is only what the driver accepted — it is not evidence that the light changed. The image
 is. Frame mean is a weak check here: the illuminator lights part of the field of view, so a lit patch

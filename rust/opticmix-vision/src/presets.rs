@@ -37,8 +37,9 @@
 //! once at startup'.
 //!
 //! Saving, and planning a preset the Python package saved, were run with the camera once (crate README). Loading:
-//! run without a camera only (simulated controls); writing presets with the Rust crate has not been run with the
-//! camera.
+//! run without a camera only (simulated controls). Writing through this crate's own examples has not been run on
+//! the camera; the same write code, through the 0.0.11 Python wheel and C library, has (not counted as verified; see
+//! the Python README, Camera controls).
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -370,7 +371,9 @@ impl Controls {
     /// **Writes are risky** (see [`crate::guard`]): this writes several controls at once. The safe pattern is
     /// 'write once at startup'. On Linux (V4L2) it writes through the same `set_many` (`writes_defaults()` is about
     /// `reset_to_defaults` only, as in the Python package); control writes on Linux have not been run with the
-    /// camera. Run without a camera only; writing presets with the Rust crate has not been run with the camera.
+    /// camera. Run without a camera only. Writing through this crate's own examples has not been run on the camera;
+    /// the same write code, through the 0.0.11 Python wheel and C library, has (not counted as verified; see the
+    /// Python README, Camera controls).
     pub fn load_preset(
         &self,
         path: &Path,

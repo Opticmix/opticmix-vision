@@ -246,7 +246,9 @@ the eye size (`size`): a pixel outside the image comes back as it is.
 - `calibration_check.py` reads 10 pairs, matches features between the eyes and measures how far each match is
   from where the calibration says it must be (the epipolar distance), with `calib.check(cam)` for the camera
   or `calib.check_pairs(calib.load_pairs(folder), calibration)` for saved pairs. It prints numbers only; there
-  is no pass/fail threshold. `python -m opticmix_vision.calib check` does the same from the command line.
+  is no pass/fail threshold. `python -m opticmix_vision.calib check` does the same from the command line;
+  with the camera, that command has been run on Linux only (verified on one setup only: one Weevia S1 unit,
+  2026-12-05) — see the README, Calibration.
 - `calib show` prints every value of the file: R in full, and the same rotation as a Rodrigues vector
   (`cv2.Rodrigues(R)`, in rad and in degrees) with its angle and axis. `calib show --json`, or `calib.show()` in
   Python, gives the same values as a dict.

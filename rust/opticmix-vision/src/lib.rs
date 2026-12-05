@@ -32,8 +32,9 @@
 //!
 //! `presets` saves every control to a preset file, reads and checks presets, gives what loading one would change
 //! on this camera and loads one (`Controls::load_preset`: one `set_many` of what differs), in the Python package's
-//! format and folder. Loading: run without a camera only; writing presets with the Rust crate has not been run with
-//! the camera.
+//! format and folder. Loading: run without a camera only. Writing through this crate's own examples has not been run
+//! on the camera; the same write code, through the 0.0.11 Python wheel and C library, has (not counted as verified;
+//! see the Python README, Camera controls).
 //!
 //! The Python package `opticmix_vision` calls these controls through its PyO3 extension
 //! (`opticmix_vision._core`) — the control logic lives here only.

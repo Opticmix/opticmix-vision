@@ -16,10 +16,11 @@ to a preset file that you load back in one call.
   camera**: on the units we have tested, a control write has occasionally been followed by one eye's stream
   stopping until the USB cable was re-inserted. **Write once at startup.**
 - Camera controls run in the compiled extension that ships in the wheel (`pip install opticmix-vision`).
-- Reading the controls, with the ranges and defaults the camera reports: verified with the published 0.0.7 wheel
+- Reading the controls, with the ranges and defaults the camera reports: verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each
   on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. Writing them
-  was measured with the earlier Python implementation; with the Rust implementation (since 0.0.3) writes have
-  not yet been verified against the camera.
+  was measured with the earlier Python implementation. Writes through the Rust core (since 0.0.3) are not counted
+  as verified, except `reset_to_defaults()` (verified on one setup only); what has been run with the camera (2026-12-03, one unit, Windows 11) is listed in the README under
+  Camera controls.
 - Run the commands from the `python/` folder of the repository — see the [tutorials README](README.md) for
   which version to check out and which `python` to use.
 
@@ -149,6 +150,7 @@ In `set_controls_once.py`, `skipped_same` means the camera already had that valu
 `presets.py --load` first prints one line per control that differs (`name  current -> preset`). Each
 `--synthetic` run starts from the same simulated values, so loading the preset just saved changes nothing.
 With the camera, change a value (for example with `set_controls_once.py`) and load the preset to put it back.
+In the one run of a load that changed values (2026-12-03), the next open stopped with the SDK left eye all 0.
 
 ## How it works
 
@@ -209,8 +211,11 @@ r = c.load_preset(a.load)               # one set_many(), then waits for the res
 - Presets with the camera: `python -m opticmix_vision.presets save` has been run once with the published 0.0.8
   wheel (one PC, one camera, 2026-11-26: 14 controls saved); before that, save, `--dry-run` and a load of the
   preset just saved were run once (one PC, one camera, 2026-11-24: every control was already at the preset's
-  value or left to auto, and the SDK counted 0 writes). A load that changes values has not been run with the
-  camera. Loading a preset writes several controls at once — load once, at startup.
+  value or left to auto, and the SDK counted 0 writes). With the camera, not counted as verified: loading a preset
+  equal to the camera's values wrote nothing (one unit, Windows 11, from source, 2026-11-24, once); loading one that
+  differed in three controls wrote them and they read back as written (one unit, Windows 11, the published 0.0.11
+  wheel, 2026-12-03, once), and the next open stopped with the SDK left eye all 0. Loading a preset writes several
+  controls at once — load once, at startup.
 
 To change controls by hand instead, the [viewer and the explorer](tools.md) write once when you stop
 pressing a key or release a slider.
@@ -280,4 +285,4 @@ control writes by this process: 0
   Python package's message and nothing is written. `--load` writes several controls at once — **Write once at
   startup** (Before you start). Saving, and `--plan` on a preset the Python package saved, were run with the
   camera once (one PC, one camera, 2026-11-26, from the 0.0.8 source, before `--load` was added). `--load`: run
-  without a camera only (simulated controls); writing presets with the Rust crate has not been run with the camera.
+  without a camera only (simulated controls). Writing through this crate's own examples has not been run on the camera; the same write code, through the 0.0.11 Python wheel and C library, has (not counted as verified; see the Python README, Camera controls).

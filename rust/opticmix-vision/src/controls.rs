@@ -1645,6 +1645,31 @@ mod write_tests {
     }
 
     #[test]
+    fn one_step_outside_the_range_is_refused_before_any_write() {
+        let _l = fast();
+        let (c, be) = controls();
+        for name in ["brightness", "contrast", "gamma", "hue", "saturation"] {
+            let r = be.st().ranges[name];
+            for v in [r.minimum - r.step, r.maximum + r.step] {
+                let want = Err(SdkError::InvalidValue(format!(
+                    "{name} must be within {}..{}: {v}",
+                    r.minimum, r.maximum
+                )));
+                assert_eq!(c.set(name, Int(v)).map(|_| ()), want.clone());
+                assert_eq!(
+                    c.set_many(&[("sharpness".into(), Int(90)), (name.into(), Int(v))])
+                        .map(|_| ()),
+                    want
+                );
+            }
+        }
+        assert!(c.pending().is_empty());
+        c.flush(T);
+        assert!(be.writes().is_empty(), "{:?}", be.writes());
+        c.close();
+    }
+
+    #[test]
     fn a_failed_check_queues_nothing() {
         let _l = fast();
         let (c, be) = controls();

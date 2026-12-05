@@ -303,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"showing: presets from {model} ({'--model' if a.model else 'connected'}; --all shows every one)"
                   if model else "showing: every preset")
             print(f"  {BUILTIN:20} built-in: the camera's own defaults (reset_to_defaults; auto/manual modes left "
-                  "alone; not yet run against the camera)")
+                  "alone; verified on one setup only: one unit, Windows 11, USB hub, once - see the README)")
             for i in list_presets(model):
                 print(f"  {i.name:20} {i.model or 'unknown model'}  {i.saved_at}  {i.note}")
             return 0
