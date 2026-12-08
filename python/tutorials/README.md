@@ -18,7 +18,7 @@ commands, what you should see, how the code works, what to do if it does not wor
 | 8 | [Calibration file](08-calibration-file.md) | install your camera's calibration file, print it, and check in numbers whether it fits the camera | `calibration_info.py`, `calibration_check.py` | `calibration_check.py` only; `--synthetic` needs no camera and no file | none |
 
 The commands run from the `python/` folder of the repository, where `examples/` is. Check out the tag of the
-version you installed (`python -m pip show opticmix-vision`, then for example `git checkout v0.0.12`) and use
+version you installed (`python -m pip show opticmix-vision`, then for example `git checkout v0.0.13`) and use
 the same `python` you ran `pip install` with: the examples load the package from this folder and the compiled
 extension from the installed wheel, so both must be the same version. With `--synthetic` an
 example uses generated frames and simulated controls with made-up ranges: it shows that the code runs, and its

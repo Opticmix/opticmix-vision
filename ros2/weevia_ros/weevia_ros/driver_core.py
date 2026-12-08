@@ -17,3 +17,16 @@ def capture(sdk, *, device: int, backend: str, publish: Callable[[np.ndarray, in
         while not should_stop():
             f = cam.read()
             publish(np.hstack((f.right, f.left)), f.host_ns)   # first_is_right 로 다시 붙인다
+
+
+def next_step(exc: BaseException, frames: int) -> str:
+    if isinstance(exc, ModuleNotFoundError) and (exc.name or "").split(".")[0] == "opticmix_vision":
+        return ("opticmix_vision is not installed in the Python that ROS uses: install the wheel into it as this "
+                "package's README says (Requirements).")
+    if frames:
+        return (f"The stream stopped after {frames} frames. Try re-inserting the USB cable, then launch again; if "
+                "it happens again, attach this log to an issue.")
+    return ("No frame came: the camera could not be opened or read. Check that it is connected. Without sudo, your "
+            "user also needs read and write access to the camera's /dev/videoN: see this package's README, 'Linux "
+            "permissions'. The Linux driver is experimental, and camera controls on Linux are not verified and not "
+            "supported.")

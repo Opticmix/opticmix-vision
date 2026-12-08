@@ -15,7 +15,7 @@ pip install opticmix-vision
 
 This installs a wheel that carries a compiled extension, so nothing has to be
 built. The same file is attached to the GitHub release
-[v0.0.12](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.12).
+[v0.0.13](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.13).
 On Windows, verified on Windows 11 only. There is no wheel for macOS, and macOS
 has not been run.
 
@@ -33,7 +33,7 @@ the frame statistics (the camera part of that check) and 2D export; and opening 
 with access from the desktop seat. Finding the camera by name (`DeviceConfig.weevia_s1()` without `device=`) ran in the same two cycles with one camera connected; refusing two cameras of the same name has not been run. Defaults of the on/off and menu controls are not
 shown. Not supported on Linux: writing camera controls and the illuminator (not verified). Not verified: a second
 unit, other distributions or kernels, a USB hub, ARM (e.g. Jetson). A manylinux wheel has also been installed and
-tested in containers without a camera. See [python/README.md](python/README.md#linux).
+tested in containers without a camera. Linux ARM64 (aarch64): from 0.0.13 a `manylinux2014_aarch64` wheel, installed and tested without a camera in emulated containers only (QEMU, Ubuntu 22.04 and 24.04); not run on an ARM computer (e.g. Jetson), and not run with the camera. See [python/README.md](python/README.md#linux).
 Known issue, on Windows and on Linux: one eye sometimes stops when the stream is reopened; cause not established — see [python/README.md](python/README.md#when-something-goes-wrong).
 
 To build from the repository instead you need a Rust toolchain, 1.88 or newer (the package has been built and tested with 1.88 and 1.99), and on

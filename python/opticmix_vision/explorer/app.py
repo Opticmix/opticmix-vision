@@ -437,7 +437,8 @@ def main(argv=None) -> int:
         try:                                   # before the window opens: nothing there is exit code 2
             DeviceConfig.weevia_s1(usb_location=a.usb_location)
         except (DeviceError, ValueError) as exc:
-            print(f"[explorer] could not open the camera: {exc}", file=sys.stderr)
+            from ..doctor import with_list_hint
+            print(f"[explorer] could not open the camera: {with_list_hint(exc)}", file=sys.stderr)
             return 2
     return ExplorerApp(synthetic=a.synthetic, usb_location=a.usb_location).run()
 

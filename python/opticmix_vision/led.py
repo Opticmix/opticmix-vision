@@ -20,7 +20,8 @@ DEFAULT_LED_PROP = "CAP_PROP_BACKLIGHT"
 
 UNAVAILABLE_REASON = (
     "LedControl(prop=None) — the LED control was explicitly disabled. "
-    f"The LED control is {DEFAULT_LED_PROP} (UVC Backlight Compensation, measured 2026-09-13)."
+    f"The LED control is {DEFAULT_LED_PROP} (UVC Backlight Compensation, measured 2026-09-13). "
+    "To use it, create LedControl(cam) without prop=."
 )
 RANGE_UNKNOWN_REASON = (
     "value_range not set — the normalized (0..1) API needs a range. Use raw set()/get(), or pass "

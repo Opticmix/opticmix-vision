@@ -68,6 +68,7 @@ import argparse
 import sys
 import textwrap
 import time
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
@@ -666,7 +667,9 @@ def _finish(rec: Recorder, state: ViewerState, failed: BaseException | None = No
     """Closes a recording (the frames still queued are written first) and says how it went: _stopped, or, when
     writing failed (failed, or the error close() raises), the error with the frames written and dropped."""
     try:
-        rec.close()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            rec.close()
     except Exception as exc:                  # noqa: BLE001 — any writing error: say it, and the window still closes
         failed = failed or exc                # the first error says why
     if failed is None:
@@ -933,12 +936,16 @@ def serve(a: argparse.Namespace, run: Callable[[Any], dict[str, Any]]) -> int:
         src = _open_source(a)
     except (DeviceError, ValueError) as exc:        # ValueError: an empty --usb-location
         what = "the recording" if getattr(a, "recording", None) is not None else "the camera"
-        print(f"[viewer] could not open {what}: {exc}", file=sys.stderr)
+        from .doctor import with_list_hint
+        said = exc if getattr(a, "recording", None) is not None else with_list_hint(exc)
+        print(f"[viewer] could not open {what}: {said}", file=sys.stderr)
         return 2
     try:
         stats = run(src)
     except DeviceError as exc:                      # unplugged or timed out while streaming: one line instead of a traceback
-        print(f"[viewer] frame read failed (camera unplugged?): {exc}", file=sys.stderr)
+        print(f"[viewer] frame read failed: {exc}\nIf the camera is still connected, re-insert "
+              "the USB cable. If it happens again, paste the output of python -m opticmix_vision.doctor --open into "
+              "an issue.", file=sys.stderr)
         return 2
     finally:
         try:

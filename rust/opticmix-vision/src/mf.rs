@@ -205,11 +205,11 @@ impl Worker {
                     Err(mpsc::RecvTimeoutError::Disconnected) => return Err(ended()),
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         // No number: this wait is what is left of the caller's limit, not the limit itself.
-                        return Err(SdkError::Timeout(
-                            "no frame within the read's time limit — the camera sent nothing; read again, or close \
-                             and reopen the device if it goes on"
-                                .into(),
-                        ));
+                        return Err(SdkError::Timeout(format!(
+                            "no frame within the read's time limit — the camera sent nothing; read again. If it goes \
+                             on, close the device; {}",
+                            crate::error::STOPPED_NEXT
+                        )));
                     }
                 },
             };
@@ -460,8 +460,9 @@ mod tests {
         assert_eq!(
             e,
             SdkError::Timeout(
-                "no frame within the read's time limit — the camera sent nothing; read again, or close and reopen \
-                 the device if it goes on"
+                "no frame within the read's time limit — the camera sent nothing; read again. If it goes on, close \
+                 the device; try re-inserting the USB cable, then open the device again; if it happens again, \
+                 attach the report of python -m opticmix_vision.doctor --open (Python package) to an issue"
                     .into()
             )
         );

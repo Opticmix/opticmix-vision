@@ -13,7 +13,7 @@ RUN echo 'APT::Install-Recommends "0";' > /etc/apt/apt.conf.d/99-no-recommends \
  && rm -rf /var/lib/apt/lists/*
 
 # The SDK from PyPI without its pip dependencies, so that ROS keeps apt's numpy and OpenCV.
-ARG OPTICMIX_VISION_VERSION=0.0.10
+ARG OPTICMIX_VISION_VERSION=0.0.12
 RUN pip3 install --no-cache-dir --break-system-packages --no-deps "opticmix-vision==${OPTICMIX_VISION_VERSION}"
 
 WORKDIR /ws

@@ -245,7 +245,13 @@ fn check(i: &ControlInfo, value: &Value, units: Option<&Value>) -> Result<UserVa
             (v.map(|s| UserValue::Choice(s.into())), format!("one of {}", tuple_repr(choices)))
         }
     };
-    got.ok_or_else(|| err(format!("{n} must be {want} on this camera: {}. Nothing was written.", py_json(value))))
+    got.ok_or_else(|| {
+        err(format!(
+            "{n} must be {want} on this camera: {}. Change the value in the file, or delete {} from it — a control left out of a preset is not touched. Nothing was written.",
+            py_json(value),
+            py_str(n)
+        ))
+    })
 }
 
 /// Seconds since 1970 (and milliseconds) as ISO 8601 in UTC. The Python package writes local time with its offset
@@ -333,7 +339,10 @@ impl Controls {
         let unknown: Vec<&str> =
             ctl.keys().map(String::as_str).filter(|n| !infos.iter().any(|i| i.name == *n)).collect();
         if !unknown.is_empty() {
-            return Err(err(format!("Not controls of this camera: {}. Nothing was written.", py_list_str(&unknown))));
+            return Err(err(format!(
+                "Not controls of this camera: {}. Delete them from the file — a control left out of a preset is not touched. Nothing was written.",
+                py_list_str(&unknown)
+            )));
         }
         // ponytail: the camera's control order, not the file's (serde_json without preserve_order sorts keys). The
         // same for files either SDK writes (table order); with two bad values in a hand-edited file, Python may name
@@ -541,23 +550,22 @@ mod tests {
         type Edit = fn(&mut Value);
         let cases: [(Edit, &str); 8] = [
             (|d| d["controls"]["gain"]["value"] = json!(999),
-             "gain must be a whole number within 0..255 on this camera: 999. Nothing was written."),
+             "gain must be a whole number within 0..255 on this camera: 999. Change the value in the file, or delete 'gain' from it — a control left out of a preset is not touched. Nothing was written."),
             (|d| d["controls"]["gain"]["value"] = json!(true),
-             "gain must be a whole number within 0..255 on this camera: True. Nothing was written."),
+             "gain must be a whole number within 0..255 on this camera: True. Change the value in the file, or delete 'gain' from it — a control left out of a preset is not touched. Nothing was written."),
             (|d| d["controls"]["gain"]["value"] = json!(28.5),
-             "gain must be a whole number within 0..255 on this camera: 28.5. Nothing was written."),
+             "gain must be a whole number within 0..255 on this camera: 28.5. Change the value in the file, or delete 'gain' from it — a control left out of a preset is not touched. Nothing was written."),
             (|d| d["controls"]["power_line_frequency"]["value"] = json!("70hz"),
-             "power_line_frequency must be one of ('disabled', '50hz', '60hz') on this camera: '70hz'. Nothing was \
-              written."),
+             "power_line_frequency must be one of ('disabled', '50hz', '60hz') on this camera: '70hz'. Change the value in the file, or delete 'power_line_frequency' from it — a control left out of a preset is not touched. Nothing was written."),
             (|d| d["controls"]["auto_white_balance"]["value"] = json!(1),
-             "auto_white_balance must be true or false on this camera: 1. Nothing was written."),
+             "auto_white_balance must be true or false on this camera: 1. Change the value in the file, or delete 'auto_white_balance' from it — a control left out of a preset is not touched. Nothing was written."),
             (|d| d["controls"]["auto_exposure"]["value"] = json!(null),
-             "auto_exposure must be one of ('manual', 'auto') on this camera: None. Nothing was written."),
+             "auto_exposure must be one of ('manual', 'auto') on this camera: None. Change the value in the file, or delete 'auto_exposure' from it — a control left out of a preset is not touched. Nothing was written."),
             (|d| {
                 d["controls"]["focus"] = json!({"value": 3});
                 d["controls"]["iris"] = json!({"value": 1});
             },
-             "Not controls of this camera: ['focus', 'iris']. Nothing was written."),
+             "Not controls of this camera: ['focus', 'iris']. Delete them from the file — a control left out of a preset is not touched. Nothing was written."),
             (|d| d["controls"]["exposure"]["units"] = json!("100us"),
              "exposure: the preset is in '100us', this camera reports 'log2_s_nominal' (the preset was saved on \
               another platform or backend). Save the preset again on this computer, or delete 'exposure' from the \

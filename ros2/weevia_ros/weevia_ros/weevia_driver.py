@@ -8,7 +8,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_system_default
 from sensor_msgs.msg import Image
 
-from weevia_ros.driver_core import capture
+from weevia_ros.driver_core import capture, next_step
 from weevia_ros.rosconv import to_image
 
 
@@ -19,16 +19,19 @@ def main() -> None:
     backend = node.declare_parameter("backend", "v4l2").value
     frame_id = node.declare_parameter("frame_id", "weevia_link").value
     pub = node.create_publisher(Image, "sbs/image_raw", qos_profile_system_default)
+    frames = 0
+
+    def send(sbs, ns):
+        nonlocal frames
+        pub.publish(to_image(sbs, node.get_clock().now().to_msg(), frame_id))
+        frames += 1
     try:
         import opticmix_vision as sdk
-        capture(sdk, device=device, backend=backend,
-                publish=lambda sbs, ns: pub.publish(to_image(sbs, node.get_clock().now().to_msg(), frame_id)),
-                should_stop=lambda: not rclpy.ok())
+        capture(sdk, device=device, backend=backend, publish=send, should_stop=lambda: not rclpy.ok())
     except Exception as exc:                              # SDK 없음·카메라 없음·열기 실패
         if not rclpy.ok():                                # Ctrl-C·SIGTERM 으로 문맥이 닫힌 뒤 publish 가 RCLError = 정상 종료(끝 코드 0)
             return
-        node.get_logger().error(f"weevia_driver: cannot stream ({type(exc).__name__}: {exc}). The Linux driver is "
-                                "experimental, and camera controls on Linux are not verified and not supported. Is opticmix_vision "
-                                "installed in the Python that ROS uses, and is the camera connected?")
+        node.get_logger().error(f"weevia_driver: cannot stream ({type(exc).__name__}: {exc}). "
+                                f"{next_step(exc, frames)}")
         rclpy.shutdown()
         sys.exit(2)

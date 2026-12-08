@@ -23,6 +23,23 @@ fn io(what: &str, e: std::io::Error) -> SdkError {
     SdkError::Device(format!("{what} failed: {e}"))
 }
 
+fn no_access(p: &Path) -> SdkError {
+    SdkError::Device(format!(
+        "cannot open {}: your user cannot read and write it, so the camera cannot be opened without sudo. See the \
+         Python package's README (python/README.md), section 'Linux permissions', for the ways to get access; of \
+         those, only access from the desktop seat has been run with the camera.",
+        p.display()
+    ))
+}
+
+fn open_err(p: &Path, e: std::io::Error) -> SdkError {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        no_access(p)
+    } else {
+        io("open", e)
+    }
+}
+
 /// If no frame arrives for this long, `read()` fails — it does not block.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -30,8 +47,9 @@ const READ_TIMEOUT: Duration = Duration::from_secs(2);
 fn read_err(e: std::io::Error) -> SdkError {
     if e.kind() == std::io::ErrorKind::TimedOut {
         SdkError::Device(format!(
-            "no frame for {} s — the stream has stopped; reopen the device",
-            READ_TIMEOUT.as_secs()
+            "no frame for {} s — the stream has stopped. Close the device; {}",
+            READ_TIMEOUT.as_secs(),
+            crate::error::STOPPED_NEXT
         ))
     } else {
         io("VIDIOC_DQBUF", e)
@@ -51,7 +69,7 @@ pub struct V4l2Capture {
 impl V4l2Capture {
     pub fn open(cfg: &DeviceConfig) -> Result<V4l2Capture> {
         let (path, name) = pick(cfg)?;
-        let dev = VDev::with_path(&path).map_err(|e| io("open", e))?;
+        let dev = VDev::with_path(&path).map_err(|e| open_err(&path, e))?;
         // 경로·번호로 열었으면 이름을 모른다 — 드라이버가 보고하는 카드 이름으로 채운다.
         let name = if name.is_empty() { dev.query_caps().map(|c| c.card).unwrap_or_default() } else { name };
         let mut fmt = dev.format().map_err(|e| io("VIDIOC_G_FMT", e))?;
@@ -100,8 +118,7 @@ fn pick(cfg: &DeviceConfig) -> Result<(PathBuf, String)> {
             // The capture nodes with the name (in path order), each with its USB device's sysfs name.
             let mut nodes = named_nodes();
             nodes.sort();
-            let hits: Vec<(PathBuf, String)> =
-                nodes.into_iter().filter(|(p, n)| name_matches(n, &[name.as_str()]) && capture_node(p)).collect();
+            let hits = capture_nodes(name, &nodes, capture_node)?;
             let list: Vec<DeviceInfo> = hits
                 .iter()
                 .enumerate()
@@ -120,11 +137,30 @@ fn named_nodes() -> Vec<(PathBuf, String)> {
         .collect()
 }
 
-fn capture_node(p: &Path) -> bool {
+fn capture_node(p: &Path) -> std::io::Result<bool> {
     VDev::with_path(p)
         .and_then(|d| d.query_caps())
         .map(|c| c.capabilities.contains(v4l::capability::Flags::VIDEO_CAPTURE))
-        .unwrap_or(false)
+}
+
+fn capture_nodes(
+    needle: &str,
+    nodes: &[(PathBuf, String)],
+    is_capture: impl Fn(&Path) -> std::io::Result<bool>,
+) -> Result<Vec<(PathBuf, String)>> {
+    let mut hits = Vec::new();
+    let mut refused = None;
+    for (p, n) in nodes.iter().filter(|(_, n)| name_matches(n, &[needle])) {
+        match is_capture(p) {
+            Ok(true) => hits.push((p.clone(), n.clone())),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => refused = refused.or(Some(p)),
+            _ => {}
+        }
+    }
+    match refused {
+        Some(p) if hits.is_empty() => Err(no_access(p)),
+        _ => Ok(hits),
+    }
 }
 
 /// Several nodes share a name (video and metadata), so only nodes whose name matches and that can capture video count (in path order).
@@ -133,15 +169,11 @@ fn capture_node(p: &Path) -> bool {
 fn choose_named(
     needle: &str,
     mut nodes: Vec<(PathBuf, String)>,
-    is_capture: impl Fn(&Path) -> bool,
+    is_capture: impl Fn(&Path) -> std::io::Result<bool>,
     locate: impl Fn(&Path) -> Option<String>,
 ) -> Result<(PathBuf, String)> {
     nodes.sort();
-    let mut hits: Vec<_> = nodes
-        .iter()
-        .filter(|(p, n)| name_matches(n, &[needle]) && is_capture(p))
-        .cloned()
-        .collect();
+    let mut hits = capture_nodes(needle, &nodes, is_capture)?;
     match hits.len() {
         0 => Err(SdkError::NoMatch(format!(
             "no video capture node named {needle:?} — have: {}",
@@ -204,8 +236,39 @@ mod tests {
     }
 
     /// /dev/video0 and 2 = video, the rest = metadata (same name).
-    fn video_0_and_2(p: &Path) -> bool {
-        p == Path::new("/dev/video0") || p == Path::new("/dev/video2")
+    fn video_0_and_2(p: &Path) -> std::io::Result<bool> {
+        Ok(p == Path::new("/dev/video0") || p == Path::new("/dev/video2"))
+    }
+
+    const NO_ACCESS: &str = "cannot open /dev/video0: your user cannot read and write it, so the camera cannot be \
+                             opened without sudo. See the Python package's README (python/README.md), section \
+                             'Linux permissions', for the ways to get access; of those, only access from the desktop \
+                             seat has been run with the camera.";
+
+    fn denied(p: &Path) -> std::io::Result<bool> {
+        if p == Path::new("/dev/video0") {
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        } else {
+            Ok(false)
+        }
+    }
+
+    #[test]
+    fn a_named_node_the_user_cannot_open_says_so_instead_of_no_match() {
+        let have = nodes(&[("/dev/video1", "WN Dual Camera"), ("/dev/video0", "WN Dual Camera")]);
+        let e = choose_named("WN Dual Camera", have, denied, located).unwrap_err();
+        assert_eq!(e, SdkError::Device(NO_ACCESS.into()));
+        let have = nodes(&[("/dev/video0", "USB webcam")]);
+        let e = choose_named("WN Dual Camera", have, denied, located).unwrap_err();
+        assert!(matches!(&e, SdkError::NoMatch(_)), "{e:?}");
+    }
+
+    #[test]
+    fn opening_a_node_the_user_cannot_open_says_so() {
+        let e = open_err(Path::new("/dev/video0"), std::io::Error::from_raw_os_error(13));
+        assert_eq!(e, SdkError::Device(NO_ACCESS.into()));
+        let other = open_err(Path::new("/dev/video0"), std::io::Error::from_raw_os_error(16));
+        assert!(matches!(&other, SdkError::Device(m) if m.starts_with("open failed: ")), "{other:?}");
     }
 
     /// A made-up sysfs: /dev/video0 and 1 on the USB device 1-2, /dev/video2 on 1-4.2, the rest not on USB.
@@ -259,7 +322,15 @@ mod tests {
     #[test]
     fn a_read_timeout_says_the_stream_stopped() {
         let e = read_err(std::io::Error::new(std::io::ErrorKind::TimedOut, "VIDIOC_DQBUF"));
-        assert_eq!(e, SdkError::Device("no frame for 2 s — the stream has stopped; reopen the device".into()));
+        assert_eq!(
+            e,
+            SdkError::Device(
+                "no frame for 2 s — the stream has stopped. Close the device; try re-inserting the USB cable, then \
+                 open the device again; if it happens again, attach the report of python -m opticmix_vision.doctor \
+                 --open (Python package) to an issue"
+                    .into()
+            )
+        );
         let other = read_err(std::io::Error::from_raw_os_error(19));
         assert!(matches!(&other, SdkError::Device(m) if m.starts_with("VIDIOC_DQBUF failed")), "{other:?}");
     }

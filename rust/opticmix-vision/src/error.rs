@@ -3,6 +3,10 @@
 
 use std::fmt;
 
+pub(crate) const STOPPED_NEXT: &str = "try re-inserting the USB cable, then open the device again; if it happens \
+                                        again, attach the report of python -m opticmix_vision.doctor --open (Python \
+                                        package) to an issue";
+
 /// Exceptions as seen from Python: Unavailable·Closed → ControlsUnavailable, State → ControlStateError,
 /// UnknownControl → KeyError, InvalidValue → ValueError, WrongType → TypeError, Backend → OSError,
 /// NoMatch / MultipleMatches → devices.NoMatch / MultipleMatches, Calibration → calibration.CalibrationError,

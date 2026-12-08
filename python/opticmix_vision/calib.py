@@ -63,12 +63,15 @@ def add(path: str) -> tuple[str, str]:
         if LABEL_RE.match(path.strip().upper()):
             raise CalibLookupError("Installing by label is not available yet. Install the file for your camera: "
                                    "python -m opticmix_vision.calib add <file.json>")
-        raise CalibLookupError(f"No such file: {path}")
+        raise CalibLookupError(f"No such file: {path}. Check the path of the calibration file (.json) for your "
+                               "camera.")
     text = p.read_text(encoding="utf-8")
     c = StereoCalibration.from_json(text)  # schema v1 check
     serial = c.device.get("serial", "")
     if not SERIAL_RE.match(serial):
-        raise CalibLookupError(f"This file has no S1-NNNN serial (device.serial={serial!r}). Not installed.")
+        raise CalibLookupError(f"This file has no S1-NNNN serial (device.serial={serial!r}). Not installed. Use the "
+                               "calibration file made for your camera: its serial is the S1-NNNN on the camera's "
+                               "label.")
     d = store_dir()
     d.mkdir(parents=True, exist_ok=True)
     dst = d / f"{serial}.json"
@@ -468,7 +471,8 @@ def _check_cmd(a: argparse.Namespace) -> int:
         except (DeviceError, ValueError) as exc:
             if a.usb_location is None:
                 raise                                   # not found by name: main's message, exit 1, as before
-            print(f"[calib] could not open the camera: {exc}", file=sys.stderr)   # nothing there, or empty: exit 2
+            from .doctor import with_list_hint
+            print(f"[calib] could not open the camera: {with_list_hint(exc)}", file=sys.stderr)   # nothing there, or empty: exit 2
             return 2
         with Device(cfg) as cam:
             if not cals:

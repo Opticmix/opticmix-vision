@@ -25,7 +25,7 @@
 //! first row, and its largest pixel value), and prints the negotiated fps and `actual_fps` in full. When no sample
 //! was skipped as undecodable (the example prints how many did not decode), the `Device` statistics can be counted
 //! again from the file: the `Device` also counts the times of skipped samples, which have no row. Run with the
-//! camera in two USB re-insert cycles (one PC, one camera, 2026-11-26), from this release's source before release.
+//! camera in two USB re-insert cycles (one PC, one camera, 2026-11-26), from the 0.0.9 source before its release.
 //!
 //! Times are `host_ns`: this process's monotonic clock right after each frame was read, not a camera
 //! timestamp, so they include the host's scheduling jitter. Where the capture driver puts its own time stamp on

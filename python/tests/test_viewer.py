@@ -277,7 +277,7 @@ def test_playback_keys_pause_step_jump_and_change_speed(tmp_path: Path):
 def test_overlay_shows_frame_statistics_and_hides_led_for_a_recording(tmp_path: Path):
     from opticmix_vision import Device, DeviceConfig
     from opticmix_vision.viewer import _overlay
-    src = SyntheticStereoSource(eye_size=(64, 32), fps=1000.0)
+    src = SyntheticStereoSource(eye_size=(64, 32), fps=90.0)
     f = src.read(); f = src.read()
     lines = _overlay(f, src, ViewerState(), None, 50.0, f.left, [])
     assert lines[0].startswith("frame 1  fps") and "late 0" in lines[0] and "missed~0" in lines[0]

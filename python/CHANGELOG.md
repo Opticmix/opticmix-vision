@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.0.13 — 2026-12-08
+
+### Added
+
+- `DeviceConfig.recovery` (Python only; preview, off by default, not run with the camera): with a `Recovery`
+  policy, `read()` withholds frames in which an eye is dark or stopped and closes and reopens the camera up to
+  `max_reopens` times, then raises `RecoveryFailed` (`Recovery`, `RecoveryEvent`, `RecoveryFailed`, `Device.health()`,
+  `Device.recovery_events`, `Device.recovering`, `examples/recovery_preview.py`). Run without a camera only (made-up
+  captures). Whether a reopen brings a dark or stopped eye back has not been established.
+- Linux ARM64 (aarch64): a `manylinux2014_aarch64` wheel (glibc 2.17 or newer, Python 3.10 or newer), so
+  `pip install opticmix-vision` installs on aarch64 without compiling. It has been installed and tested without a camera in emulated containers only (QEMU, Ubuntu 22.04 and 24.04);
+  not run on an ARM computer (e.g. Jetson), and not run with the camera.
+
+### Changed
+
+- Error messages add what to do next; their first words and exception types are unchanged, except the Rust and C
+  Linux permission case below.
+- `Recorder.close()` warns once (`RuntimeWarning`) with the number of frames not recorded when frames were
+  dropped and writing did not fail.
+- Rust and C, Linux: a camera node your user cannot read and write is now reported as such (`SdkError::Device`,
+  `OMV_E_DEVICE`) with a pointer to the Python package README's Linux permissions section, instead of "no video capture node
+  named …" (`NoMatch`). Run without the camera only.
+- `Device` and `DeviceConfig` error messages add what to do next (opening, not found, a backend OpenCV lacks,
+  `mode` before `open()`, a missing recording, a mismatched extension); their first words and exception types are
+  unchanged. The `read()` errors are unchanged, except the stall message (one eye sending the same image; Python, Rust and C), which no longer says "(it sometimes takes two tries)".
+- `open()` logs a warning once per `Device` (logger `opticmix_vision.device`) when the driver gives another size
+  than asked for, or, through DirectShow or V4L2, another format; a size or format OpenCV does not report is not
+  compared. Run without the camera only.
+- Linux: when opening a camera number fails and your user cannot read and write its `/dev/videoN`, the
+  `DeviceError` says so, with the doctor's wording. Run without the camera only.
+- The doctor's Linux permission finding, and the Rust and C one, now point to the README's ways to get access and
+  say that only access from the desktop seat has been run with the camera.
+
 ## 0.0.12 — 2026-12-06
 
 ### Changed

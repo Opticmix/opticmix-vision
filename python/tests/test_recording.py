@@ -1068,6 +1068,26 @@ def test_frames_that_find_the_queue_full_are_dropped_and_counted_and_frame_numbe
     assert (r["late_frames"], r["estimated_missed_frames"]) == (1, 2)
 
 
+def test_close_warns_once_with_the_count_when_frames_were_dropped_and_not_otherwise(tmp_path, slow_encoder):
+    import warnings
+    rec = Recorder(tmp_path / "q.avi", _src(), queue_frames=1)
+    rec.write(_f(0))
+    assert slow_encoder.entered.wait(10)
+    rec.write(_f(1))
+    rec.write(_f(2))
+    slow_encoder.gate.set()
+    with pytest.warns(RuntimeWarning) as said:
+        rec.close()
+    assert [str(w.message) for w in said] == [
+        "q.avi: frames not recorded: 1 (dropped_frames in q.json); each leaves a gap in the recorded times."]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        rec.close()
+        kept = Recorder(tmp_path / "k.avi", _src(), queue_frames=4)
+        kept.write(_f(0))
+        kept.close()
+
+
 def test_a_break_still_goes_with_the_next_frame_recorded_when_the_first_one_after_it_is_dropped(tmp_path,
                                                                                                  slow_encoder):
     rec = Recorder(tmp_path / "q.avi", _src(), queue_frames=1)
@@ -1109,7 +1129,9 @@ def test_close_raises_the_error_of_the_writing_thread_when_no_write_did(tmp_path
     slow_encoder.fail_at = 1
     rec = Recorder(tmp_path / "q.avi", _src(), queue_frames=4)
     rec.write(_f(0))
-    with pytest.raises(OSError, match="No space left on device"):
+    import warnings
+    with warnings.catch_warnings(), pytest.raises(OSError, match="No space left on device"):
+        warnings.simplefilter("error")
         rec.close()
     rec.close()                                                      # once only
     assert rec.dropped_frames == 1 and list(tmp_path.iterdir()) == []   # no frame written: no files

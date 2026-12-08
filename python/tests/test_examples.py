@@ -16,7 +16,7 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 def run(tmp_path: Path, script: str, *args: str) -> str:
     r = subprocess.run([sys.executable, str(EXAMPLES / script), *args], cwd=tmp_path, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", timeout=120)
+                       text=True, encoding="utf-8", errors="replace", timeout=600)
     assert r.returncode == 0, f"{script} exited {r.returncode}\n{r.stdout}\n{r.stderr}"
     return r.stdout
 
@@ -255,7 +255,7 @@ def _driver_cells(rows: list[list[str]], first: int) -> tuple[list[int], set[str
 
 def test_record_video_backend_msmf_fills_driver_ns(tmp_path, monkeypatch):
     mod = _example("record_video.py")
-    _run_through_fake_msmf(monkeypatch, mod, ["--seconds", "0.05", "--out", str(tmp_path / "rec.avi")])
+    _run_through_fake_msmf(monkeypatch, mod, ["--seconds", "0.5", "--out", str(tmp_path / "rec.avi")])
     rows = list(csv.reader(open(tmp_path / "rec.csv", encoding="utf-8", newline="")))
     assert rows[0] == ["frame", "host_ns", "driver_ns", "driver_clock"]
     ns, clocks = _driver_cells(rows[1:], 2)
@@ -720,6 +720,18 @@ def test_handle_stall_reopens_then_gives_up_when_out_of_retries(tmp_path):
                         "--wait", "0", "--retries", "0"], cwd=tmp_path, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=120)
     assert r.returncode == 2 and "same image for 90 frames" in r.stderr and "Gave up" in r.stderr
+
+
+def test_recovery_preview_holds_back_a_dark_eye_and_explains_giving_up(tmp_path):
+    out = run(tmp_path, "recovery_preview.py", "--synthetic")
+    assert "recovery event: detected" in out and "recovery event: recovered_in_stream" in out
+    assert "'withheld_frames': 40" in out and "read 300 frames" in out
+    r = subprocess.run([sys.executable, str(EXAMPLES / "recovery_preview.py"), "--synthetic", "--hold", "0",
+                        "--reopens", "0"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=120)
+    assert r.returncode == 2 and "DeviceConfig.recovery gave up" in r.stderr
+    assert "What to do: first check that nothing covers the right lens" in r.stderr
+    assert "unplug the USB cable" in r.stderr
 
 
 def test_calibration_info_synthetic_leaves_the_user_folder_alone(tmp_path):

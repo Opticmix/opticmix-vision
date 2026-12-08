@@ -1,6 +1,6 @@
 # opticmix-vision API reference
 
-Reference for the public Python API of `opticmix_vision` 0.0.12. It lists every
+Reference for the public Python API of `opticmix_vision` 0.0.13. It lists every
 public name, with its signature as `inspect.signature` reports it. What has been
 run against the camera, and on which platform, is stated in [README.md](README.md)
 and not repeated here.
@@ -38,8 +38,8 @@ works. `opticmix_vision.__all__`:
 
 | Name | Defined in |
 |---|---|
-| `__version__` | package — the version string, `"0.0.12"` |
-| `Device`, `DeviceConfig`, `DeviceError`, `EndOfRecording`, `NegotiatedMode`, `StereoFrame`, `split_stereo`, `LAYOUTS`, `LR_ORDERS` | [`opticmix_vision.device`](#opticmix_visiondevice) |
+| `__version__` | package — the version string, `"0.0.13"` |
+| `Device`, `DeviceConfig`, `DeviceError`, `EndOfRecording`, `NegotiatedMode`, `StereoFrame`, `split_stereo`, `LAYOUTS`, `LR_ORDERS`, `Recovery`, `RecoveryEvent`, `RecoveryFailed`, `Health` | [`opticmix_vision.device`](#opticmix_visiondevice) |
 | `LedControl`, `LedControlUnavailable`, `DEFAULT_LED_PROP` | [`opticmix_vision.led`](#opticmix_visionled) |
 | `Controls`, `ControlInfo`, `WriteResult`, `ControlsUnavailable`, `ControlStateError`, `CONTROLS`, `write_counts`, `reset_write_counts` | [`opticmix_vision.controls`](#opticmix_visioncontrols) |
 
@@ -94,7 +94,7 @@ returns an empty frame; it raises this instead.
 Subclass of `DeviceError`. `read()` reached the end of a recording file opened
 with `DeviceConfig.recording`.
 
-### `DeviceConfig(layout: str, lr_order: str, device: int | str = 0, backend: str = "any", width: int | None = None, height: int | None = None, fps: float | None = None, fourcc: str | None = None, to_gray: bool = True, buffer_size: int | None = 1, extra_props: Mapping[str, float] = <factory>, stall_frames: int = 90)`
+### `DeviceConfig(layout: str, lr_order: str, device: int | str = 0, backend: str = "any", width: int | None = None, height: int | None = None, fps: float | None = None, fourcc: str | None = None, to_gray: bool = True, buffer_size: int | None = 1, extra_props: Mapping[str, float] = <factory>, stall_frames: int = 90, recovery: Recovery | None = None)`
 
 Camera settings (frozen dataclass). `width`, `height`, `fps` and `fourcc` are
 requests; what the driver gave is in `Device.mode`.
@@ -112,10 +112,149 @@ requests; what the driver gave is in `Device.mode`.
 | `buffer_size` | `int \| None` | `1` | `CAP_PROP_BUFFERSIZE`; `None` sends nothing |
 | `extra_props` | `Mapping[str, float]` | `{}` | OpenCV properties set after opening, e.g. `{"CAP_PROP_EXPOSURE": -5}`. Camera controls among them go through the `controls` write guard. `CAP_PROP_FRAME_WIDTH`, `CAP_PROP_FRAME_HEIGHT`, `CAP_PROP_FPS` and `CAP_PROP_FOURCC` are refused here (`DeviceError` on `open()`): use the fields above |
 | `stall_frames` | `int` | `90` | `read()` raises `DeviceError` when one eye sends the byte-identical image this many frames in a row. `0` turns the check off; otherwise 2 or more. The same comparison counts `Device.repeated_frames`, so `0` turns that off too (it is then `None`). Background: README, "When something goes wrong" |
+| `recovery` | `Recovery \| None` | `None` | Preview, not run with the camera. `None`: `read()` behaves as without this field. A `Recovery` makes `read()` withhold faulty frames and close and reopen the camera up to `max_reopens` times (see `Recovery`) |
 
 Raises `ValueError` when a field is out of range (unknown `layout`, `lr_order` or
 `backend`; non-positive `width`, `height` or `fps`; a `fourcc` that is not 4
-characters; `stall_frames` negative or 1).
+characters; `stall_frames` negative or 1), and when `recovery` is set together with
+`extra_props` other than `CAP_PROP_CONVERT_RGB` and `CAP_PROP_BUFFERSIZE` (OpenCV's own
+conversion and buffer settings, not camera controls): each reopen would set them on
+the camera again. Set camera controls once through `Device.controls` instead. The same
+check runs again in `Device.open()` (`ValueError`, before the camera is opened), so a
+`config.extra_props` changed after the config was made is caught too.
+
+### `Recovery(hold_s: float = 5.0, max_reopens: int = 3, first_wait_s: float = 1.0, max_wait_s: float = 8.0, settle_frames: int = 90, window_s: float = 60.0, on_event: Callable[[RecoveryEvent], None] | None = None)`
+
+What `read()` does about faulty frames when set as `DeviceConfig.recovery` (frozen
+dataclass). Preview, off by default (`DeviceConfig.recovery` is `None`): run without a
+camera only (made-up captures); not run with the camera. It sends no
+camera control: it only closes, waits and opens again, as reopening by hand does.
+Each reopen negotiates the format (size, frame rate, pixel format) again, as every
+`open()` does. Whether a reopen brings a stopped or dark eye back has not been
+established; recovery gives up after `max_reopens` reopens and tells you what to do.
+
+A frame is faulty when one eye is dark (its maximum pixel value is 0 or 1) while the
+other eye's maximum is 2 or more, or when both eyes are dark and the rate over the
+frames read so far is below half the negotiated `mode.fps`. A `stall_frames` error and
+a failed read also start recovery. A faulty frame is never returned. `read()` then:
+
+1. keeps reading the same stream for up to `hold_s` seconds and returns the first
+   frame in which both eyes are live; frames that raise the `stall_frames` error in
+   this time (an eye that is all 0 is also byte-identical) are withheld like the
+   others and do not cut `hold_s` short; a failed read skips this step;
+2. otherwise closes the camera, waits `first_wait_s` (doubling on each attempt, at
+   most `max_wait_s`) and opens it again, up to `max_reopens` times in this incident
+   and up to `max_reopens` times within the last `window_s` seconds, across
+   incidents; a failed open,
+   and an open that comes back in another mode (width, height, pixel format or frame
+   rate differ from before), count as one attempt (`reopen_failed`);
+3. otherwise closes the camera and raises `RecoveryFailed`.
+
+One fault starts one incident. The incident ends (`recovered`, or
+`recovered_in_stream` without a reopen) only after `settle_frames` frames in a row in
+which both eyes are live; until then the incident's reopen count is not reset, so an
+eye that flickers dark and live, or a stream that sends one good frame after each
+reopen, still reaches `RecoveryFailed`. A stream that settles and then fails again
+starts a new incident, but its reopens still count toward `window_s`: with the
+defaults, a fourth reopen within 60 s gives up instead (`window_s=0` counts per
+incident only). Good frames inside the incident are returned. While
+an incident is open, a frame with both eyes dark is withheld too, whatever the rate,
+so the first frame after a reopen, whose rate is not known yet, is not returned dark.
+Without an incident, the first frame after `open()` with both eyes dark is withheld
+and the next one decides.
+
+How long one `read()` can block: one incident, up to `hold_s` + the waits +
+`max_reopens` × (`open()` + `hold_s`). With the defaults about 5 + (1 + 5) + (2 + 5) +
+(4 + 5) = 27 s plus three opens and the reads, plus, for a config made by
+`DeviceConfig.weevia_s1()` without `device=`, the time each search by name takes (on
+Windows it can run ffmpeg; that time is not measured and not in the 27 s). Not bounded
+when the capture's own `read()` does not return.
+
+Across incidents, `window_s` caps the reopens only for faults that come back often
+enough: `RecoveryFailed` comes when the `max_reopens`-th reopen within `window_s` is
+followed by one more fault. A fault that comes back less often starts a new incident
+each time and never raises. With the defaults (5 s hold, 1 s wait, three reopens in 60 s) a fault
+that comes back every 15 s reaches `RecoveryFailed` at the fourth incident, and one that
+comes back every 25 s never does (both checked in `tests/test_recovery.py` with a
+simulated clock); in between the edge is near 20 s. Each such incident still stops the
+frames for about 6 s (`hold_s` + the first wait + one open). To notice it: the counts in
+`Device.health().recovery`, the `on_event` events, and the warning log; every 10th
+reopen since the `Device` was made, the log says once more that the camera keeps being
+reopened and what to do.
+
+- `on_event` runs on the thread that called `read()`, after the counts are updated. If
+  it raises, the exception is logged (`logging.exception`) and recovery goes on.
+  Every event is also logged as a warning on the `opticmix_vision.device` logger,
+  each saying what happened and whether anything is to be done.
+- `Device.close()` (from `on_event` or another thread) stops recovery: it ends a wait
+  before a reopen, a camera opened by a reopen that was under way is released again
+  before any frame is read from it, and `read()` raises `DeviceError` saying it was
+  closed. `close()` and `open()` wait for an `open()` already under way on another
+  thread (an open can take a few seconds), so the capture is never released while it is
+  being opened. Calling `open()` again after `close()`, even from `on_event` or while the
+  first `read()` is still running, keeps that new camera open: recovery does not release
+  it.
+- A reopen makes a new `Device.controls` object: a reference kept from before is
+  closed, and its pending writes are cancelled. Fetch `cam.controls` again.
+- After a reopen `late_frames`, `estimated_missed_frames`, `actual_fps`,
+  `repeated_frames` and `Health.frames` start from 0, and `StereoFrame.driver_ns` comes
+  from the new stream (it is not continuous with the one before). Withheld frames
+  keep their frame numbers, so `StereoFrame.index` jumps over them.
+- A config made by `DeviceConfig.weevia_s1()` without `device=` finds the camera by
+  name again before each reopen (with its `usb_location=` when given; `replace()` keeps
+  this unless it changes `device` or `backend`), and `Device.config` then names the
+  index or node it opened. The search lists the devices by name
+  (the listing is not tried over and over on a faulty camera yet). When two
+  or more Weevia S1 are connected and the config has no `usb_location=`, the reopen
+  does not guess: it opens nothing and counts a `reopen_failed` that says to pass
+  `usb_location=`. A config with `device=` (an index, or a `/dev/videoN` node on Linux)
+  is reopened by that same index or node, which may name another device if cameras were
+  plugged in or out in between; the mode check above catches one that comes back in
+  another mode, not one in the same mode.
+- With a capture passed in (`Device(cfg, capture=...)`), a reopen does not release
+  or recreate that object; it only negotiates the format on it again.
+- A recording is played as without recovery.
+
+Raises `ValueError`, naming the field and saying how to fix it, for a time that is
+not a number from 0 to 86400 s, and for a `max_reopens` or `settle_frames` that is not
+a whole number (`2.7`, `inf`, `nan`), or is below 0 and 1 respectively.
+
+Both eyes dark at the normal rate (a dark room, a covered lens) is not a fault.
+
+### `RecoveryEvent(kind: str, host_ns: int, attempt: int, detail: str)`
+
+One step of `DeviceConfig.recovery` (`Device.recovery_events`). `kind`: `detected` (once per
+incident, the problem in `detail`), `reopen`, `reopen_failed` (the open error or the
+changed mode in `detail`), `recovered` / `recovered_in_stream` (after `settle_frames`
+live frames), `gave_up`. `attempt` is the reopen it belongs to (0 before any reopen).
+`host_ns` is `time.perf_counter_ns()`.
+
+### `RecoveryFailed`
+
+Subclass of `DeviceError`, raised by `read()` when `DeviceConfig.recovery` gave up. The
+first line of the message is the problem that started it (for a `stall_frames` error,
+that error's text, without its sentence about turning the check off); the second lists
+the attempts; the last says what to do: when one eye was dark, first check that nothing
+covers that lens; then re-insert the USB cable; if it keeps happening, run
+`python -m opticmix_vision.doctor --open`.
+`history` holds the `RecoveryEvent`s of this incident. The camera is closed.
+
+### `Health(problems: tuple[str, ...], frames: int, dark_run: tuple[int, int], dark_frames: tuple[int, int], identical_run: tuple[int, int] | None, actual_fps: float, expected_fps: float, recovery: dict[str, int])`
+
+What `Device.health()` returns (frozen dataclass). `problems` names what the last
+frame read shows: `left_dark` / `right_dark` (that eye's maximum is 0 or 1),
+`both_dark`, `left_repeated` / `right_repeated` (byte-identical to the frame before;
+not checked with `stall_frames=0`), `slow` (over the last 30 intervals, below 0.75
+of `mode.fps`). `ok` is `True` when there is none. `frames`, `dark_frames` (left,
+right) and `dark_run` (in a row) count since `open()`; `identical_run` is the
+current run of byte-identical frames per eye (`None` with `stall_frames=0`).
+`recovery` counts since the `Device` was made (all 0 without `DeviceConfig.recovery`):
+`detected`, `recovered` and `failed` count incidents; `reopens` counts reopen
+attempts; `withheld_frames` counts frames `read()` did not return.
+
+#### `Health.ok`
+
+Property. `True` when `problems` is empty.
 
 ```python
 from opticmix_vision import DeviceConfig
@@ -328,7 +467,9 @@ its JSON; without one, the video file's own size, rate and codec). Raises
 Reads one frame and splits it according to `config.layout` and `config.lr_order`.
 Raises `DeviceError` when the read fails (timeout or camera unplugged), when
 called before `open()`, or when the `stall_frames` check trips (the message names
-the eye). From a recording, `EndOfRecording` after the last frame.
+the eye). From a recording, `EndOfRecording` after the last frame. With
+`DeviceConfig.recovery` set, faulty frames are withheld and those errors start
+recovery instead (`Recovery`); `RecoveryFailed` when it gives up.
 
 #### `Device.playback`
 
@@ -390,6 +531,26 @@ through DirectShow 0 of 900, no warning. The Rust crate has the same count,
 `Device::repeated_frames() -> Option<u64>` (`None` when `stall_frames` is 0), from the
 same comparison of the frames its `read()` decoded — not the samples it skipped as
 undecodable or those `read_raw()` returns — and with no warning; run with the camera once (one PC, one camera, 2026-11-25, Media Foundation, 450 frames): 0, the same as the `measure_fps` example's own per-eye counts (left 0, right 0); a count above 0: generated frames only.
+
+#### `Device.health() -> Health`
+
+The state the last frame `read()` returned or withheld shows, and the recovery
+counts (`Health`). Read with or without `DeviceConfig.recovery`; it reads no frame
+and writes nothing. Costs one maximum per eye per frame in `read()`. Preview: run
+without a camera only.
+
+#### `Device.recovery_events`
+
+Property. The `RecoveryEvent`s of `DeviceConfig.recovery` since the `Device` was made,
+oldest first (the last 100). Empty without `DeviceConfig.recovery`.
+
+#### `Device.recovering`
+
+Property. `True` from the fault that starts an incident until it ends (`recovered`,
+`recovered_in_stream`, `gave_up`, or `close()`), including while `read()` waits and
+reopens and while good frames settle. A plain attribute read: another thread can
+poll it, for example to show "recovering" in a UI. Always `False` without
+`DeviceConfig.recovery`.
 
 #### `Device.read_raw() -> tuple[np.ndarray, int]`
 
@@ -879,7 +1040,7 @@ One row of `describe()` (frozen dataclass). Values the device does not report ar
 | `default` | default reported by the device |
 | `choices` | menu values, for `kind == "menu"` |
 | `units` | `"raw"`, `"log2_s_nominal"` or `"100us"` |
-| `effect` | verification state recorded for the control: `"verified"`, `"partial"`, `"unverified"` or `"none_expected_mono"` |
+| `effect` | verification state recorded for the control: `"verified"`, `"partial"`, `"unverified"` or `"none_expected_mono"`; for `backlight_compensation`, recorded with the earlier Python implementation (0.0.2 and before); see README, IR illuminator |
 | `ledger` | verification record id, or `None` |
 | `group` | write group: controls in one group share one device property and one write |
 | `note` | free text |
@@ -1325,6 +1486,8 @@ replaced. With no frame written, removes its three files instead (an empty video
 cannot be played) and puts back the recording it replaced. Then raises the writing
 thread's error if no `write()` raised it. Safe to call more than once; `write()` after
 it raises `ValueError`. `controls_at_end_source` says where `controls_at_end` came from.
+When frames were dropped and writing did not fail, the first `close()` warns once (`RuntimeWarning`) with
+their count; the viewer does not, since its message when recording stops counts them.
 
 #### `Recorder.dropped_frames`
 

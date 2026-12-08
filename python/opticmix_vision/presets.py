@@ -50,6 +50,9 @@ BUILTIN = "defaults"         # command line only: `load defaults` is Controls.re
 _PRODUCTS = {WEEVIA_S1_NAME: "Weevia S1"}
 
 
+_SAVE_AGAIN = " Save a preset again from the camera: python -m opticmix_vision.presets save NAME"
+
+
 class PresetError(ValueError):
     """Not a preset file, or it does not fit the connected camera. Nothing was written."""
 
@@ -106,15 +109,16 @@ def read_preset(path: str | Path) -> dict[str, Any]:
     try:
         doc = json.loads(p.read_text(encoding="utf-8"))
     except ValueError as exc:                      # bad JSON or bad UTF-8
-        raise PresetError(f"{p} is not a preset: {exc}") from exc
+        raise PresetError(f"{p} is not a preset: {exc}.{_SAVE_AGAIN}") from exc
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
-        raise PresetError(f"{p} is not a controls preset (format must be {FORMAT!r})")
+        raise PresetError(f"{p} is not a controls preset (format must be {FORMAT!r}).{_SAVE_AGAIN}")
     if doc.get("version") != VERSION:
-        raise PresetError(f"{p}: preset version {doc.get('version')!r}; this SDK reads version {VERSION}")
+        raise PresetError(f"{p}: preset version {doc.get('version')!r}; this SDK reads version {VERSION}.{_SAVE_AGAIN}")
     ctl, dev = doc.get("controls"), doc.get("device")
     if not isinstance(dev, dict) or not isinstance(ctl, dict) or not all(
             isinstance(e, dict) and "value" in e for e in ctl.values()):
-        raise PresetError(f"{p}: needs 'device' and 'controls' as {{name: {{'value': ..., 'units': ...}}}}")
+        raise PresetError(f"{p}: needs 'device' and 'controls' as {{name: {{'value': ..., 'units': ...}}}}."
+                          f"{_SAVE_AGAIN}")
     return doc
 
 
@@ -172,7 +176,8 @@ def _check(info: Any, value: Any, units: Any) -> None:
     else:
         ok, want = value in (info.choices or ()), f"one of {tuple(info.choices or ())}"
     if not ok:
-        raise PresetError(f"{n} must be {want} on this camera: {value!r}. Nothing was written.")
+        raise PresetError(f"{n} must be {want} on this camera: {value!r}. Change the value in the file, or delete "
+                          f"{n!r} from it — a control left out of a preset is not touched. Nothing was written.")
 
 
 def _plan(c: Controls, path: str | Path, force: bool, include_mono: bool
@@ -188,7 +193,8 @@ def _plan(c: Controls, path: str | Path, force: bool, include_mono: bool
     values = {n: e["value"] for n, e in doc["controls"].items()}
     unknown = sorted(set(values) - set(infos))
     if unknown:
-        raise PresetError(f"Not controls of this camera: {unknown}. Nothing was written.")
+        raise PresetError(f"Not controls of this camera: {unknown}. Delete them from the file — a control left out "
+                          "of a preset is not touched. Nothing was written.")
     for n, v in values.items():
         _check(infos[n], v, doc["controls"][n].get("units"))
     auto_of = {v: _controls._AUTO_NAME[g] for g, v in _controls._VALUE_NAME.items()}   # exposure -> auto_exposure
@@ -243,7 +249,8 @@ def _resolve(arg: str) -> Path:
     if p.is_file():
         return p
     if p.suffix.lower() == ".json" or len(p.parts) > 1:
-        raise PresetError(f"No such file: {p}")
+        raise PresetError(f"No such file: {p}. Check the path, or name a saved preset: "
+                          "python -m opticmix_vision.presets list")
     q = preset_path(arg)
     if not q.is_file():
         raise PresetError(f"No preset named {arg!r} in {store_dir()} — see: python -m opticmix_vision.presets list")
@@ -294,7 +301,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             cfg = DeviceConfig.weevia_s1(usb_location=a.usb_location)
         except (DeviceError, ValueError) as exc:          # nothing at that USB location, or an empty one: exit 2
-            print(f"[presets] could not open the camera: {exc}", file=sys.stderr)
+            from .doctor import with_list_hint
+            print(f"[presets] could not open the camera: {with_list_hint(exc)}", file=sys.stderr)
             return 2
     try:
         if a.cmd == "list":

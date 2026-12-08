@@ -18,7 +18,7 @@ RUN echo 'APT::Install-Recommends "0";' > /etc/apt/apt.conf.d/99-no-recommends \
 
 # The SDK from PyPI without its pip dependencies, so that ROS keeps apt's numpy and OpenCV.
 # (pip on Ubuntu 22.04 has no --break-system-packages and does not need it.)
-ARG OPTICMIX_VISION_VERSION=0.0.10
+ARG OPTICMIX_VISION_VERSION=0.0.12
 RUN pip3 install --no-cache-dir --no-deps "opticmix-vision==${OPTICMIX_VISION_VERSION}"
 
 WORKDIR /ws

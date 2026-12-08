@@ -15,8 +15,10 @@ except ImportError as exc:  # a source tree with no wheel installed
     _ext = None
     IMPORT_ERROR = exc
 
-MISSING = ("opticmix_vision._core (the compiled extension) is not installed — pip install the opticmix-vision wheel"
-           " from the release page; a source checkout on its own does not contain it")
+REBUILD_CORE = ("rebuild it — pip install the opticmix-vision wheel of this version, or build the extension "
+                "again from this source")
+MISSING = ("opticmix_vision._core (the compiled extension) is not installed — install the wheel: pip install"
+           " opticmix-vision (a source checkout on its own does not contain it)")
 
 
 def available() -> bool:

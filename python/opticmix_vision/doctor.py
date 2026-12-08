@@ -63,6 +63,17 @@ NOT_AVAILABLE = {
                          "shown instead, and how it relates to the firmware version has not been verified"),
     "temperature": "not available — no temperature readout is known for this camera",
 }
+LIST_HINT = "To see the cameras the system lists: python -m opticmix_vision.doctor"
+
+
+def with_list_hint(exc: BaseException) -> str:
+    said = str(exc)
+    return said if LIST_HINT in said else f"{said}\n{LIST_HINT}"
+
+
+LINUX_ACCESS = ("Your user cannot read and write {path}, so the camera cannot be opened without sudo. See the "
+                "README, 'Linux permissions', for the ways to get access; of those, only access from the desktop "
+                "seat has been run with the camera.")
 _RATE = {"Low": "1.5 Mb/s", "Full": "12 Mb/s", "High": "480 Mb/s", "Super": "5 Gb/s", "Super+": "10 Gb/s or more"}
 
 
@@ -318,6 +329,10 @@ def _read(p: Path) -> str | None:
         return None
 
 
+def _node_access(path: str) -> bool | None:
+    return os.access(path, os.R_OK | os.W_OK) if os.path.exists(path) else None
+
+
 def _linux(root: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(video nodes, their USB devices) from sysfs. The USB device and its IDs and link speed are read by the
     functions `devices.list_devices(backend="v4l2")` fills `DeviceInfo` with, so the report and the list give one
@@ -331,7 +346,8 @@ def _linux(root: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
 
     for d in sorted(Path(root).glob("video*"), key=num):
         name, idx = _read(d / "name"), _read(d / "index")
-        node = {"path": f"/dev/{d.name}", "name": name, "index": int(idx) if idx and idx.isdigit() else idx}
+        node = {"path": f"/dev/{d.name}", "name": name, "index": int(idx) if idx and idx.isdigit() else idx,
+                "access": _node_access(f"/dev/{d.name}")}
         udev = devices._sysfs_usb_device(d)                     # the USB device above the node's USB interface
         if udev is not None:
             node["usb"] = udev.name
@@ -443,7 +459,7 @@ def _measure(cam: Any, seconds: float, timestamps: str | Path | None) -> dict[st
         while time.perf_counter() < end:
             f = cam.read()
             rows.append((f.index, f.host_ns, bool(np.array_equal(f.left, prev.left)),
-                         bool(np.array_equal(f.right, prev.right))))
+                         bool(np.array_equal(f.right, prev.right)), int(f.left.max()) <= 1, int(f.right.max()) <= 1))
             prev = f
     except Exception as exc:  # noqa: BLE001 — a failed read is a finding; the frames before it still count
         err = _err(exc)
@@ -465,6 +481,8 @@ def _measure(cam: Any, seconds: float, timestamps: str | Path | None) -> dict[st
         out[f"{eye}_identical_frames"] = sum(1 for r in rows if r[i])
         out[f"{eye}_longest_identical_run"] = best + 1 if best else 0      # images in a row, as stall_frames counts
     out["both_identical_frames"] = sum(1 for r in rows if r[2] and r[3])
+    out["left_dark_frames"] = sum(1 for r in rows if r[4])
+    out["right_dark_frames"] = sum(1 for r in rows if r[5])
     out["stall_frames"] = stall
     out["stalled"] = [e for e in ("left", "right") if out[f"{e}_longest_identical_run"] >= stall]
     if timestamps:
@@ -571,10 +589,14 @@ def _findings(r: dict[str, Any]) -> list[str]:
         if needle not in (d["name"] or "").lower():         # the same partial match the device count uses
             continue
         if d["status"] != "OK":
-            f.append(f"The operating system reports the Weevia S1 as: {d['status']}.")
+            f.append(f"The operating system reports the Weevia S1 as: {d['status']}. Re-insert the USB cable; if "
+                     "the status stays, paste this report into an issue.")
         if d["link_speed"] in ("Low", "Full", "High"):
             f.append(f"The Weevia S1 USB link is {d['link_speed']} ({_RATE[d['link_speed']]}). The README's measured "
                      "figures were over SuperSpeed; USB 2 is not qualified. Connect to a USB 3 port directly.")
+    for node in r.get("video_devices", {}).get("devices", []):
+        if needle in (node.get("name") or "").lower() and node.get("index") == 0 and node.get("access") is False:
+            f.append(LINUX_ACCESS.format(path=node["path"]))
     cam = r.get("camera")
     if cam:
         if cam["error"]:
@@ -598,7 +620,14 @@ def _findings(r: dict[str, Any]) -> list[str]:
                          f"{md['fps']:g} fps. Check the USB link speed above and close other programs that may use "
                          "the camera.")
         if m.get("read_error"):
-            f.append(f"Reading frames failed: {m['read_error']}")
+            f.append(f"Reading frames failed: {m['read_error'].rstrip('.')}. Re-insert the USB cable and run "
+                     "python -m opticmix_vision.doctor --open again; if it fails again, paste both reports into an issue.")
+        for eye, other in (("left", "right"), ("right", "left")):
+            if m.get(f"{eye}_dark_frames") and not m.get(f"{other}_dark_frames"):
+                f.append(f"The {eye} eye sent a dark image (every pixel 0 or 1) in {m[f'{eye}_dark_frames']} of "
+                         f"{m['frames']} frames while the {other} eye did not. If nothing covers that lens, unplug "
+                         "the USB cable, plug it back in and run this check again; if the eye stays dark, paste this "
+                         "output into an issue.")
         if m.get("stalled"):
             f.append(f"The {' and '.join(m['stalled'])} eye sent the same image {m['stall_frames']}+ frames in a row: "
                      "its stream stopped. Re-insert the USB cable.")
@@ -611,7 +640,7 @@ def _findings(r: dict[str, Any]) -> list[str]:
                      "not show whether a new image arrived.")
         w = cam["control_writes"]["by_this_run"]
         if w:
-            f.append(f"{w} control writes happened during this run (expected 0).")
+            f.append(f"{w} control writes happened during this run (expected 0). Paste this report into an issue.")
     return f
 
 
@@ -767,6 +796,7 @@ def format_text(report: dict[str, Any]) -> str:
                  f"{m['left_longest_identical_run']}, right {m['right_longest_identical_run']} -> "
                  + (f"{' and '.join(m['stalled'])} eye stalled" if m["stalled"] else "no eye stalled")
                  + f" (threshold {m['stall_frames']})")
+        L.append(f"dark (every pixel 0 or 1): left {m['left_dark_frames']}, right {m['right_dark_frames']}")
         if m["read_error"]:
             L.append(f"read error:      {m['read_error']}")
         if m.get("timestamps_file"):

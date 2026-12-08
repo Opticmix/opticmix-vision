@@ -110,7 +110,7 @@ def test_windows_problem_code_and_unknown_link(monkeypatch):
     r = _windows(monkeypatch, records=[rec], link=link)
     d = r["usb"]["devices"][0]
     assert d["status"] == "problem code 10" and d["link_speed"] == "unknown" and d["superspeed_capable"] is None
-    assert "The operating system reports the Weevia S1 as: problem code 10." in r["findings"]
+    assert any(f.startswith("The operating system reports the Weevia S1 as: problem code 10.") for f in r["findings"])
     assert "link speed                       unknown\n" in doctor.format_text(r)
 
 
@@ -436,7 +436,7 @@ def test_a_read_that_fails_midway_keeps_the_frames_before_it():
     r = doctor.collect(open_camera=True, synthetic=True, seconds=5.0, _open=lambda: Breaks())
     m = r["camera"]["measure"]
     assert m["frames"] == 4 and m["read_error"] == "RuntimeError: driver gone" and r["camera"]["error"] is None
-    assert "Reading frames failed: RuntimeError: driver gone" in r["findings"]
+    assert any(f.startswith("Reading frames failed: RuntimeError: driver gone") for f in r["findings"])
     assert "read error:      RuntimeError: driver gone" in doctor.format_text(r)
 
 
@@ -819,3 +819,33 @@ def test_a_device_the_list_does_not_have_keeps_the_device_tree_s_values(monkeypa
                   DeviceInfo(1, "WN Dual Camera")):
         w = [d for d in _listed(monkeypatch, other)["usb"]["devices"] if d["name"] == "WN Dual Camera"][0]
         assert (w["vid"], w["pid"], w["usb_device_revision"], w["link_speed"]) == ("1d6b", "0200", "0409", "High")
+
+
+class _DarkLeftCapture(_RepeatingCapture):
+    def read(self):
+        self.i += 1
+        right = self.rng.integers(2, 255, (8, 8), dtype=np.uint8)
+        return True, np.hstack([np.full((8, 8), self.i % 2, np.uint8), right])
+
+
+def test_a_dark_eye_is_counted_and_a_finding():
+    cfg = DeviceConfig(layout="sbs", lr_order="first_is_left", stall_frames=0)
+    r = doctor.collect(open_camera=True, seconds=0.1, _platform="darwin",
+                       _open=lambda: Device(cfg, capture=_DarkLeftCapture("DSHOW")).open())
+    m = r["camera"]["measure"]
+    assert m["frames"] > 0 and m["left_dark_frames"] == m["frames"] and m["right_dark_frames"] == 0
+    dark = [f for f in r["findings"] if "dark image" in f]
+    assert len(dark) == 1 and dark[0].startswith(
+        f"The left eye sent a dark image (every pixel 0 or 1) in {m['frames']} of {m['frames']} frames while "
+        "the right eye did not. ")
+    assert "unplug the USB cable" in dark[0] and "paste this output into an issue" in dark[0]
+    assert f"dark (every pixel 0 or 1): left {m['frames']}, right 0" in doctor.format_text(r)
+
+
+def test_live_eyes_have_no_dark_frames():
+    cfg = DeviceConfig(layout="sbs", lr_order="first_is_left", stall_frames=0)
+    r = doctor.collect(open_camera=True, seconds=0.1, _platform="darwin",
+                       _open=lambda: Device(cfg, capture=_RepeatingCapture("DSHOW")).open())
+    m = r["camera"]["measure"]
+    assert (m["left_dark_frames"], m["right_dark_frames"]) == (0, 0)
+    assert not [f for f in r["findings"] if "dark image" in f]

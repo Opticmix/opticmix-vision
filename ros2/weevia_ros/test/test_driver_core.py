@@ -4,7 +4,7 @@ import types
 import numpy as np
 import pytest
 
-from weevia_ros.driver_core import capture
+from weevia_ros.driver_core import capture, next_step
 
 
 class FakeFrame:
@@ -84,3 +84,19 @@ def test_driver_ends_quietly_after_signal_closes_context(monkeypatch):
         weevia_driver.main()                               # SystemExit(2) 면 실패
     finally:
         rclpy.try_shutdown()
+
+
+def test_next_step_tells_a_missing_sdk_from_a_camera_that_did_not_open_and_a_stream_that_stopped():
+    missing = ModuleNotFoundError("No module named 'opticmix_vision'", name="opticmix_vision")
+    assert next_step(missing, 0) == ("opticmix_vision is not installed in the Python that ROS uses: install the "
+                                     "wheel into it as this package's README says (Requirements).")
+    assert next_step(RuntimeError("no camera"), 0) == (
+        "No frame came: the camera could not be opened or read. Check that it is connected. Without sudo, your user "
+        "also needs read and write access to the camera's /dev/videoN: see this package's README, 'Linux "
+        "permissions'. The Linux driver is experimental, and camera controls on Linux are not verified and not "
+        "supported.")
+    assert next_step(RuntimeError("read failed"), 120) == (
+        "The stream stopped after 120 frames. Try re-inserting the USB cable, then launch again; if it happens "
+        "again, attach this log to an issue.")
+    other = ModuleNotFoundError("No module named 'cv2'", name="cv2")
+    assert next_step(other, 0).startswith("No frame came")

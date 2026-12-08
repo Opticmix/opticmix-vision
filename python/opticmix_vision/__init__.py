@@ -32,7 +32,11 @@ from .device import (
     DeviceConfig,
     DeviceError,
     EndOfRecording,
+    Health,
     NegotiatedMode,
+    Recovery,
+    RecoveryEvent,
+    RecoveryFailed,
     StereoFrame,
     split_stereo,
 )
@@ -42,13 +46,14 @@ from .controls import (
 )
 from .led import DEFAULT_LED_PROP, LedControl, LedControlUnavailable
 
-__version__ = "0.0.12"
+__version__ = "0.0.13"
 
 __all__ = [
     "__version__",
     # device — capture and stereo split, run against the camera
     "Device", "DeviceConfig", "DeviceError", "EndOfRecording", "NegotiatedMode", "StereoFrame",
     "split_stereo", "LAYOUTS", "LR_ORDERS",
+    "Recovery", "RecoveryEvent", "RecoveryFailed", "Health",
     # led — illuminator, control range measured on two units
     "LedControl", "LedControlUnavailable", "DEFAULT_LED_PROP",
     # controls — every control the camera advertises (writes guarded, see README)

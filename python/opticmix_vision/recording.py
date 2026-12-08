@@ -294,7 +294,7 @@ class Recorder:
             self._fh.close()
             self._writer = self._size = None
         if self.path.parent.exists() and not self.path.parent.is_dir():
-            raise OSError(f"recording path is not a directory: {self.path.parent}")
+            raise OSError(f"recording path is not a directory: {self.path.parent}. Record into a folder.")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if self._kept is None:
             self._set_aside()
@@ -364,7 +364,7 @@ class Recorder:
         With a queue (`queue_frames`), hands the frame to the writing thread, or drops it when the queue is full,
         and raises the error the writing thread met. Raises ValueError after `close()`."""
         if self._closed:
-            raise ValueError("recorder is closed")
+            raise ValueError("recorder is closed: create a new Recorder to record again")
         if self.paused:
             return
         if self._error is not None:
@@ -454,11 +454,16 @@ class Recorder:
         With no frame written, removes its files instead (an empty video cannot be played) and puts back the
         recording it replaced. Then raises the writing thread's error if no `write()` raised it. Safe to call more
         than once; `write()` after it raises ValueError."""
+        first = not self._closed
         self._closed = True
         if self._queue is not None and self._thread.is_alive():
             self._queue.put(None)                # after the frames still queued
             self._thread.join()
         self._close_files()
+        if first and self.dropped_frames and self._error is None:
+            warnings.warn(f"{self.path.name}: frames not recorded: {self.dropped_frames} (dropped_frames in "
+                          f"{self.info_path.name}); each leaves a gap in the recorded times.", RuntimeWarning,
+                          stacklevel=2)
         if self._error is not None and not self._told:
             self._told = True
             raise self._error
@@ -540,6 +545,8 @@ class Playback:
             if rec.get("closed") is False:
                 why = (" It was not closed (the process stopped while recording): an MJPG .avi that was not closed"
                        " cannot be opened; an FFV1 .mkv plays up to where it was written.")
+            why = why or (" Check that the file is a recording and that your OpenCV build has its codec (MJPG with "
+                          ".avi, FFV1 with .mkv or .avi, mp4v with .mp4).")
             raise OSError(f"OpenCV could not open the recording {self.path}.{why}")
         csv_path = self.path.with_suffix(".csv")
         ns: list[int] | None = None

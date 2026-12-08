@@ -108,8 +108,7 @@ def _ffmpeg_options(name: str) -> str:
 # IDs and no hub query in the steps before opening.
 _IDS_AND_LINK: ContextVar[bool] = ContextVar("opticmix_vision_devices_ids_and_link", default=True)
 STALE_CORE = ("opticmix_vision._core was built from an older source than these Python files (its device lists give "
-              "no USB IDs or link speed): rebuild it — pip install the opticmix-vision wheel of this version, or build "
-              "the extension again from this source")
+              "no USB IDs or link speed): " + _native.REBUILD_CORE)
 
 
 class _StaleCore(ControlsUnavailable):

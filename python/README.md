@@ -16,9 +16,10 @@ pip install opticmix-vision
 
 On Windows x64 this installs a wheel — one abi3 wheel for Python 3.10 and newer;
 installed and tested on 3.10, 3.12 and 3.14 (no camera). The same file is
-attached to the GitHub release [v0.0.12](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.12).
+attached to the GitHub release [v0.0.13](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.13).
 On Windows, verified on Windows 11 only. On Linux x86_64 it installs a
 manylinux wheel — capture and reading the numeric controls' ranges and defaults supported on one verified setup (the published 0.0.9 wheel and crate), control writes not supported; see Linux below.
+On Linux ARM64 (aarch64) it installs a `manylinux2014_aarch64` wheel (glibc 2.17 or newer), new in 0.0.13: installed and tested without a camera in emulated containers only (QEMU, Ubuntu 22.04 and 24.04); not run on an ARM computer (e.g. Jetson), and not run with the camera.
 Known issue, on Windows and on Linux: one eye sometimes stops when the stream is reopened; cause not established — see [When something goes wrong](#when-something-goes-wrong).
 There is no wheel for macOS, and macOS has not been run. Elsewhere pip tries to
 build from source: Rust 1.88 or newer (on Windows also the Microsoft C++ Build
@@ -186,7 +187,7 @@ the 0.0.6 wheel).
 
 `examples/quickstart.py` runs this end to end; `python -m opticmix_vision.viewer`
 and `python -m opticmix_vision.explorer` open the same camera in a window.
-Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/tutorials/README.md)
+Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/tutorials/README.md)
 (the `tutorials/` folder next to this README).
 
 In the viewer, `s` saves a left/right PNG pair and `v` starts and stops a
@@ -394,7 +395,7 @@ frames (`python -m opticmix_vision.explorer --synthetic`): the window, keys and
 saving run with nothing attached; the camera's own capture path does not. It is a
 generator, not measured data. The examples
 that open a camera, other than `quickstart.py`, take `--synthetic` as well;
-`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/examples/README.md).
+`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/examples/README.md).
 
 A recording written by `examples/record_video.py` or the viewer's `v` key can be read
 back the same way as the camera: `Device(DeviceConfig.recording("recording.avi"))` — see
@@ -414,7 +415,7 @@ two USB re-insertions, read-only (the files were written and read back with the 
 generated recordings only (`record_video.py --synthetic`). With the published 0.0.11 wheel (same scope, 2026-12-04),
 `record_video.py` recorded 832 and 855 MJPG frames in 10 s (83 and 85 per second), and with `--lossless` 325 and 336 FFV1 frames — about
 33 per second, the read-and-record loop rate; `play_recording.py` read each back with the same count. Every public name is in
-[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/API.md).
+[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/API.md).
 
 ## Calibration
 
@@ -550,7 +551,8 @@ not a precision figure.
   published 0.0.11 wheel, no control written by the SDK), while the camera was opened and closed repeatedly, the left eye
   was black on consecutive opens and `read()` raised `DeviceError` for the left eye; it came back during a later
   open without a USB re-insert. The cause has not been established.
-- **The frame rate is far below 90.** Check that the mode is MJPG (`cam.mode`).
+- **The frame rate is far below 90.** Check that the mode is MJPG (`cam.mode`). `open()` logs a warning once when the
+  driver gives another size than asked for, or, through DirectShow or V4L2, another format.
 - **"… frames repeated the previous image in both eyes, read through OpenCV's Media Foundation
   backend".** On one PC with one camera (2026-11-24), 276 of 900 frames per eye read with
   `backend="msmf"` repeated the previous image; repeats were not seen through DirectShow
@@ -599,9 +601,12 @@ not a precision figure.
 - **"failed to open the camera: device=… backend=… (unplugged, wrong index, or in use by another
   app?)".** OpenCV could not open the device named in the message; the SDK cannot tell which of the
   three it was. Check the cable, the `device` you passed, and any other program that may have the
-  camera open — close it and try again.
+  camera open — close it and try again. On Linux, your user also needs read and write access to
+  the camera's `/dev/videoN` — see Linux permissions; `python -m opticmix_vision.doctor` names the
+  node when your user cannot open it.
 - **"frame read failed (timeout or camera unplugged)".** `read()` raises this when OpenCV returns
-  no image. Check that the camera is still connected, then open it again.
+  no image. Check that the camera is still connected; re-insert the USB cable, then open it again.
+  If it happens again, paste the output of `python -m opticmix_vision.doctor --open` into an issue.
 - **"ControlStateError: auto_exposure is on — set it to 'manual' in the same call" or "exposure
   cannot be set in the same call that turns auto_exposure on".** An exposure value is refused while
   `auto_exposure` is `auto`, or in the same call that switches it to `auto`. Give the mode and the
@@ -626,6 +631,14 @@ not a precision figure.
   the eye size in the file with the mode the camera was opened in (half the frame width, the full
   height). Open the mode the message names; `DeviceConfig.weevia_s1()` opens 1600×800 unless you
   override `width` or `height`.
+- **"… is not a preset", "Not controls of this camera", or "… on this camera: …. Nothing was
+  written."** The preset file does not fit this camera, and no control was written. Change or delete
+  the entry the message names (a control left out of a preset is not touched), or save a preset
+  again from the camera: `python -m opticmix_vision.presets save NAME`.
+- **"OpenCV could not open the recording …".** A recording that was not closed (the process stopped
+  while recording) cannot be opened when it is an MJPG `.avi`; an FFV1 `.mkv` plays up to where it
+  was written. Otherwise check that the file is a recording and that your OpenCV build has its codec
+  (MJPG with `.avi`, FFV1 with `.mkv` or `.avi`, mp4v with `.mp4`).
 - **"libGL.so.1: cannot open shared object file" (Linux).** OpenCV needs `libGL.so.1` from the
   system; without it `import opticmix_vision` still works, but everything that uses OpenCV, opening
   the camera included, fails. On Debian/Ubuntu, `sudo apt install libgl1 libglib2.0-0` — see
@@ -644,7 +657,7 @@ not a precision figure.
 We reply to issues and email within 2 business days (Korea time).
 
 We aim to release about once a month; what changed in each release is in
-[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/CHANGELOG.md).
+[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/CHANGELOG.md).
 
 ## What is in this package, and what is not
 
@@ -687,6 +700,6 @@ extension. Install the wheel into that environment as well.
 
 ## License
 
-Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/LICENSE). The compiled extension also contains Rust
+Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/LICENSE). The compiled extension also contains Rust
 crates under MIT / Apache-2.0; their notices are in
-[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.12/python/THIRD_PARTY_NOTICES.txt).
+[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/THIRD_PARTY_NOTICES.txt).

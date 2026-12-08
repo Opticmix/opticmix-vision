@@ -58,8 +58,8 @@ y left, z up, with its origin at the left eye.
   `--break-system-packages` is needed on Ubuntu 24.04 and newer, where pip refuses to write into the system
   Python otherwise. This is how our Jazzy run installed it (in a container, as root).
   On Ubuntu 22.04 (ROS 2 Humble) pip does not know that option: leave it out. Humble's `numpy` (1.21) is
-  older than the wheel's `numpy>=1.24` requirement (the SDK's tests of 0.0.10 passed with it without the camera, see
-  Docker); Humble has not been run with the camera.
+  older than the wheel's `numpy>=1.24` requirement (the SDK's tests of 0.0.10 and of 0.0.12 passed with it without
+  the camera, see Docker); Humble has not been run with the camera.
 
   On Linux the SDK supports capture, and reading the numeric controls' ranges and defaults, on one verified setup
   only (one unit, Ubuntu 26.04.1, x86_64, USB connected directly, the published 0.0.9 wheel and crate); writing camera
@@ -104,7 +104,7 @@ The last line should read `Summary: 28 tests, 0 errors, 0 failures, 0 skipped`.
 
 `docker/Dockerfile.jazzy` (ROS 2 Jazzy, Ubuntu 24.04) and `docker/Dockerfile.humble` (ROS 2 Humble, Ubuntu 22.04)
 build this package on Docker's official `ros` images (`ros:<distro>-ros-base`), with the dependencies listed in
-`package.xml` (rosdep), and install `opticmix-vision` 0.0.10 from PyPI without its pip dependencies, so that ROS keeps
+`package.xml` (rosdep), and install `opticmix-vision` 0.0.12 from PyPI without its pip dependencies, so that ROS keeps
 the numpy and OpenCV from apt. apt's OpenCV (4.6.0 on Jazzy, 4.5.4 on Humble) is older than the wheel's
 `opencv-python>=4.14`; FFV1 recording with OpenCV before 4.14 can fail (see the SDK changelog). Build from this folder
 (`ros2/`):
@@ -148,9 +148,17 @@ On Humble, the generated message code checks an image's data byte by byte unless
 for one side-by-side frame); the nodes pass an `array.array`. Before that change the Humble replay reached about
 8 messages/s.
 
-Not run with the camera: these two images, SDK 0.0.10 in a container, renaming the device (`/dev/videoN:/dev/video0`),
-running as a user other than root. (The 2026-11-22 Jazzy camera runs used another image, as root, with
-`--device /dev/video0`.)
+The images above installed SDK 0.0.10. With SDK 0.0.12 (2026-12-06, WSL 2 Ubuntu 24.04 host, Docker 29.1.3, no device
+passed in, tests run with `--network none`), both images built, in each `colcon test` printed
+`Summary: 28 tests, 0 errors, 0 failures, 0 skipped`, `import opticmix_vision` worked with the same apt numpy and
+OpenCV, and the SDK's own tests of the v0.0.12 tag passed against the installed wheel (919 passed in each; Jazzy:
+15 skipped, 2 deselected; Humble: 16 skipped). Replaying generated frames published the images in both; that host
+was busy with other jobs, so those rates are not compared with the table above (replay does not use
+`opticmix_vision`).
+
+Not run with the camera: these two images (with SDK 0.0.10 or with 0.0.12), renaming the device
+(`/dev/videoN:/dev/video0`), running as a user other than root. (The 2026-11-22 Jazzy camera runs used another image,
+as root, with `--device /dev/video0`.) SDK 0.0.12 has not been opened with the camera on Linux.
 
 ## Run without calibration
 
@@ -164,8 +172,10 @@ processing is started.
 Check that frames arrive with `ros2 topic hz /weevia/left/image_raw` in a second terminal (after
 `source install/setup.bash`).
 
-If the driver cannot open the camera it logs `weevia_driver: cannot stream (...)` and stops. Check that
-`opticmix_vision` imports in the system `python3` and that the camera shows up as `/dev/videoN`.
+If the driver cannot open the camera, or its stream stops, it logs `weevia_driver: cannot stream (...)` and stops.
+The rest of that line says which: `opticmix_vision` is not installed in the Python ROS uses (see Requirements); no
+frame came (check that the camera shows up as `/dev/videoN` and see Linux permissions); or the stream stopped after
+some frames (try re-inserting the USB cable, then launch again).
 
 | Argument | Default | Meaning |
 |---|---|---|
@@ -242,7 +252,8 @@ kill -INT -- -$LAUNCH_PID
 
 - **Stereo container preload.** `stereo.launch.py` preloads (`LD_PRELOAD`) the TBB library that OpenCV uses
   into the component container, found with `ldd`. Without it the container often crashes (exit code -11)
-  when it is stopped.
+  when it is stopped. On Humble the stereo replay still logged one exit -11 when stopped (2026-12-05 with SDK 0.0.10,
+  2026-12-06 with 0.0.12); the launch's other processes finished cleanly.
 
 ## Tested configurations
 

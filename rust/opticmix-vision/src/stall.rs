@@ -6,7 +6,7 @@ use crate::stereo::GrayImage;
 pub fn stall_message(eye: &str, n: u32) -> String {
     format!(
         "The {eye} eye has sent the same image for {n} frames in a row: its stream has stopped. \
-         Re-insert the USB cable: unplug it and plug it back in (it sometimes takes two tries). \
+         Re-insert the USB cable: unplug it and plug it back in. \
          stall_frames=0 in DeviceConfig turns this check off."
     )
 }
@@ -121,7 +121,7 @@ mod tests {
         assert_eq!(
             stall_message("left", 90),
             "The left eye has sent the same image for 90 frames in a row: its stream has stopped. \
-             Re-insert the USB cable: unplug it and plug it back in (it sometimes takes two tries). \
+             Re-insert the USB cable: unplug it and plug it back in. \
              stall_frames=0 in DeviceConfig turns this check off."
         );
     }
