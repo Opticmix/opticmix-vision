@@ -20,12 +20,15 @@ class CaptureWorker:
     `close()`, that is called on stop.
     """
 
-    def __init__(self, open_source: Callable[[], Any], *, min_interval: float = 0.0) -> None:
+    def __init__(self, open_source: Callable[[], Any], *, min_interval: float = 0.0,
+                 max_frames: int | None = None) -> None:
         """min_interval is for synthetic sources. A camera sets its own rate, but a synthetic
         source returns immediately; left alone, FRAMERATE would show thousands and the
         'measured' label would be meaningless."""
         self._open_source = open_source
         self._min_interval = float(min_interval)
+        self.max_frames = max_frames
+        self.frames = 0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._lock = threading.Lock()
@@ -47,6 +50,7 @@ class CaptureWorker:
             return
         self._stop.clear()
         self.error = None
+        self.frames = 0
         self._thread = threading.Thread(target=self._run, name="capture", daemon=True)
         self._thread.start()
 
@@ -68,8 +72,9 @@ class CaptureWorker:
         try:
             source = self._open_source()
             t_prev = time.perf_counter()
-            while not self._stop.is_set():
+            while not self._stop.is_set() and (self.max_frames is None or self.frames < self.max_frames):
                 frame = source.read()
+                self.frames += 1
                 now = time.perf_counter()
                 dt, t_prev = now - t_prev, now
                 self._note_interval(dt)

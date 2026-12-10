@@ -102,7 +102,8 @@ np.savez_compressed(a.out, left=left, right=right, host_ns=host_ns)
 `torch_dataloader.py` turns each frame into a `(2, H, W)` float tensor in 0..1 (channel 0 = left eye,
 1 = right eye), so batches come out as `(B, 2, H, W)`.
 
-- Images are as captured: not rectified, no depth — rectification and depth are not in this package.
+- Images are as captured: not rectified, no depth. Rectification is a preview, not run with the camera
+  ([08 · Calibration file](08-calibration-file.md)); depth is not in this package.
 - `host_ns` is the host's monotonic clock right after each frame was read, not a timestamp from the camera.
   `driver_ns`/`driver_clock` in `pairs.csv` are the capture driver's time stamp
   ([tutorial 02](02-live-view-and-frame-rate.md)): empty with DirectShow, the Windows default, and with
@@ -133,6 +134,9 @@ See [When something goes wrong](../README.md#when-something-goes-wrong) in the p
 
 [04 · Recording and playback](04-recording-and-playback.md): record both eyes into a video file and read it
 back as if it were the camera.
+
+Using the frames: `examples/detect_markers.py` finds printed AprilTag / ArUco markers in both eyes and writes
+where they are (run without a camera only; `--synthetic`, see `--help`).
 
 ## Rust
 

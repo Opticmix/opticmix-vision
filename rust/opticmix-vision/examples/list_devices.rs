@@ -32,7 +32,7 @@
 //!
 //! With `--verbose`, each device also gets one line for each of `DeviceInfo::vid`, `pid`, `bcd_device` (the USB
 //! vendor ID, product ID and device revision) and `link_speed` (the USB link as the hub reports it: Low, Full, High,
-//! Super or Super+), read as the doctor reads them, without opening the device; "not read" where Windows did not say.
+//! Super or Super+), read as the doctor reads them; "not read" where Windows did not say.
 //! Not reported by the camera: a USB serial number, a firmware version (`bcd_device` is the USB device revision; how
 //! it relates to the firmware version has not been verified), a temperature.
 //!
@@ -57,7 +57,7 @@
 //!
 //! Camera: the DirectShow list was run with the camera once (one PC, one camera, 2026-11-24) — before it showed USB
 //! locations. `--backend msmf`, the USB locations and `--verbose`: run without a camera only (a made-up list); not run
-//! with the camera. Does not open the camera. Writes to the camera: none.
+//! with the camera. Writes to the camera: none.
 
 use opticmix_vision::devices::{list_devices, list_mf_devices, DeviceInfo};
 use opticmix_vision::spec::WEEVIA_S1_NAME;

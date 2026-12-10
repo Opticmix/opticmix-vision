@@ -1,6 +1,6 @@
 [package]
 name = "opticmix-vision-py"
-version = "0.0.13"
+version = "0.0.14"
 edition = "2021"
 rust-version = "1.88"
 publish = false
@@ -26,3 +26,5 @@ pyo3 = { version = "=0.29.3", features = ["abi3-py310"] }
 [features]
 # maturin turns this on when it builds the wheel (pyproject [tool.maturin] features).
 extension-module = ["pyo3/extension-module"]
+default = ["rectify"]
+rectify = ["opticmix-geom/rectify"]

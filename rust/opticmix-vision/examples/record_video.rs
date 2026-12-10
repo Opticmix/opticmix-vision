@@ -42,7 +42,8 @@ use std::time::{Duration, Instant};
 
 use opticmix_vision::Recorder;
 
-const USAGE: &str = "usage: record_video [--seconds S] [--out FILE.avi] [--queue-frames N] [--synthetic]";
+const USAGE: &str = "usage: record_video [--seconds S] [--out FILE.avi] [--queue-frames N] [--synthetic]\n\
+                     with --synthetic, S counts generated frames, not the clock: S x 90 + 1 frames, however long they take";
 
 fn main() -> std::process::ExitCode {
     let a = common::Args::parse(USAGE, &["--seconds", "--out", "--queue-frames", "--synthetic"]);
@@ -59,10 +60,13 @@ fn run(synthetic: bool, seconds: f64, queue: usize, out: PathBuf) -> Result<(), 
     let mut cam = common::open_camera(synthetic)?;
     println!("negotiated: {}", common::mode_line(&cam.mode()));
     let mut rec = Recorder::create_with_queue(&out, &mut cam, queue)?;
+    let generated_frames = synthetic.then(|| (seconds * cam.mode().fps).floor() as u64 + 1);
     let end = Instant::now() + Duration::from_secs_f64(seconds);
-    while Instant::now() < end {
+    let mut read = 0u64;
+    while generated_frames.map_or(Instant::now() < end, |n| read < n) {
         let frame = cam.read()?;
         rec.write(&frame)?; // with a queue: hands the frame to the writing threads and returns
+        read += 1;
     }
     rec.close()?; // writes the frames still queued
     println!(

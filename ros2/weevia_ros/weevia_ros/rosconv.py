@@ -32,3 +32,9 @@ def to_camera_info(ci: dict, stamp, frame_id: str) -> CameraInfo:
     m.width, m.height, m.distortion_model = ci["width"], ci["height"], ci["distortion_model"]
     m.d, m.k, m.r, m.p = ci["d"], ci["k"], ci["r"], ci["p"]
     return m
+
+
+def from_camera_info(m: CameraInfo) -> dict:
+    return {"width": int(m.width), "height": int(m.height), "distortion_model": m.distortion_model,
+            "d": [float(v) for v in m.d], "k": [float(v) for v in m.k], "r": [float(v) for v in m.r],
+            "p": [float(v) for v in m.p]}

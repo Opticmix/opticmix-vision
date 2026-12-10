@@ -123,3 +123,44 @@ def test_to_image_hands_the_setter_an_array_of_bytes(monkeypatch):
     m = rosconv.to_image(img, Time(), "f")
     assert isinstance(Recording.given, array.array) and Recording.given.typecode == "B"
     assert np.array_equal(rosconv.from_image(m), img)
+
+
+def test_set_camera_info_saves_yaml_and_publishes_it(ros, tmp_path, monkeypatch):
+    from sensor_msgs.srv import SetCameraInfo
+
+    from weevia_ros.caminfo import load_camera_info
+    from weevia_ros.rosconv import to_camera_info
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    node = ros({}, SbsSplitter)
+    node.pub = {e: (FakePub(), FakePub()) for e in ("left", "right")}
+    assert {"left/set_camera_info", "right/set_camera_info"} <= {s.srv_name for s in node.services}
+    (tmp_path / "c.yaml").write_text(YAML)
+    ci = load_camera_info(tmp_path / "c.yaml")
+
+    def request(info):
+        req = SetCameraInfo.Request()
+        req.camera_info = to_camera_info(info, Time(), "weevia_right_optical_frame")
+        return req
+
+    resp = node.set_camera_info("right", request(ci), SetCameraInfo.Response())
+    saved = tmp_path / ".ros" / "camera_info" / "weevia_right.yaml"
+    assert resp.success and str(saved) in resp.status_message
+    assert load_camera_info(saved) == ci
+    node.on_image(sbs_msg(front=11, back=22))
+    assert list(node.pub["right"][1].msgs[0].p) == ci["p"]
+    assert list(node.pub["left"][1].msgs[0].p) == [0.0] * 12
+
+    resp = node.set_camera_info("left", request({**ci, "width": 1600}), SetCameraInfo.Response())
+    assert not resp.success and "800x800" in resp.status_message
+    assert not (tmp_path / ".ros" / "camera_info" / "weevia_left.yaml").exists()
+
+
+@pytest.mark.parametrize("bad", ["../x", "a/b", "''", "' '"])
+def test_splitter_rejects_unusable_camera_name(ros, bad):
+    with pytest.raises(ValueError, match="camera_name"):
+        ros({"camera_name": bad}, SbsSplitter)
+
+
+def test_splitter_accepts_camera_name(ros):
+    assert ros({"camera_name": "cam_2"}, SbsSplitter).camera_name == "cam_2"

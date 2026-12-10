@@ -1,6 +1,6 @@
 [package]
 name = "opticmix-geom"
-version = "0.0.13"
+version = "0.0.14"
 edition = "2021"
 rust-version = "1.88"
 publish = false
@@ -12,7 +12,8 @@ license = "Apache-2.0"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [features]
-# Rectification and depth (not in the published crate yet).
-stereo = []
+# Rectification (preview); stereo adds depth (not in the published crate yet).
+rectify = []
+stereo = ["rectify"]
 # Tests against the calibration files kept in this repository.
 repo-tests = []

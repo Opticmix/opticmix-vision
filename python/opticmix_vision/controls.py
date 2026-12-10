@@ -147,7 +147,8 @@ def _same(value: int | None, auto: bool | None, cur_value: int | None, cur_auto:
 # --- Guard state (process-wide, held in the core) ----------------------------------------------
 
 def write_counts() -> dict[str, int]:
-    """Number of actual writes by this process, per group plus '_total'. Writes skipped as identical are not counted."""
+    """Number of actual writes by this process, per group plus '_total', and '_attempts': writes sent to the device,
+    failed ones included. Writes skipped as identical are not counted."""
     return dict(_native.core().write_counts())
 
 

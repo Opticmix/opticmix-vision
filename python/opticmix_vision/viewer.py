@@ -241,7 +241,8 @@ class ViewerState:
         checked first; nothing is written if any value does not fit), or, for the defaults, Controls.reset_to_defaults
         (as the explorer's Reset to defaults). Does not wait; poll() reports the results.
         Like the keys, the request goes to a recording's JSON when it is made (run_viewer): a "preset" entry with the
-        file name, then each control queued with its status at the request."""
+        file name, then each control queued with its status at the request ("pending", or "skipped_same" when it already had
+        that value about when it was queued)."""
         if self._preset is None:
             self._say("no preset chosen - p chooses one")
             return
@@ -266,7 +267,8 @@ class ViewerState:
             self._say(f"preset {label}: already at its values - nothing written")
             return
         self._written.append(("preset", name, "loaded"))
-        self._written.extend((x.name, x.requested, x.status) for x in results)
+        self._written.extend((x.name, x.requested, "skipped_same" if x.status == "skipped_same" else "pending")
+                             for x in results)
         self._sent.update((x.name, (x.requested, x.ticket)) for x in results if x.status == "pending")
         self._known.update((x.name, x.requested if x.readback is None else x.readback)
                            for x in results if x.status in ("written", "skipped_same"))
@@ -846,7 +848,7 @@ def run_viewer(source: Any, *, headless: bool = False, max_frames: int | None = 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m opticmix_vision.viewer", description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+                                formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     p.add_argument("--synthetic", action="store_true", help="synthetic source, no hardware")
     p.add_argument("--recording", type=Path, default=None, help="play a recording (from v or record_video.py), no camera")
     p.add_argument("--loop", action="store_true", help="with --recording: start again after the last frame")

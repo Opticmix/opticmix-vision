@@ -493,15 +493,16 @@ def _check_cmd(a: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     from .device import DeviceError
-    ap = argparse.ArgumentParser(prog="python -m opticmix_vision.calib")
+    ap = argparse.ArgumentParser(prog="python -m opticmix_vision.calib", allow_abbrev=False)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("add", help="install the calibration file for your camera").add_argument("file")
     sub.add_parser("list", help="show installed calibrations and the folder")
-    s = sub.add_parser("show", help="print what a calibration file holds (reads the file only)")
+    s = sub.add_parser("show", allow_abbrev=False, help="print what a calibration file holds (reads the file only)")
     s.add_argument("target", nargs="?", help="an installed file's serial (S1-NNNN) or a file; default: the installed file")
     s.add_argument("--json", action="store_true", help="print it as JSON")
     s.add_argument("--synthetic", action="store_true", help="a generated calibration instead of a file")
-    c = sub.add_parser("check", help="measure whether a calibration fits the connected camera (no pass/fail)")
+    c = sub.add_parser("check", allow_abbrev=False,
+                       help="measure whether a calibration fits the connected camera (no pass/fail)")
     c.add_argument("--file", action="append", help="check this file instead of the installed one (repeat to compare)")
     c.add_argument("--all", action="store_true", help="compare every installed file")
     c.add_argument("--frames", type=_frames_arg, default=10, help=f"frame pairs to use (default 10, at least {MIN_PAIRS})")

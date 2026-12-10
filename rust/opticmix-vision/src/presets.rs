@@ -108,6 +108,8 @@ impl PresetLoad {
     }
 }
 
+const SAVE_AGAIN: &str = " Save a preset again from the camera: Controls::save_preset";
+
 fn err(m: impl Into<String>) -> SdkError {
     SdkError::Preset(m.into())
 }
@@ -136,14 +138,14 @@ pub fn read_preset(path: &Path) -> Result<Value> {
     let doc: Value = std::str::from_utf8(&bytes)
         .map_err(|e| e.to_string())
         .and_then(|t| serde_json::from_str(t).map_err(|e| e.to_string()))
-        .map_err(|e| err(format!("{p} is not a preset: {e}")))?;
+        .map_err(|e| err(format!("{p} is not a preset: {e}.{SAVE_AGAIN}")))?;
     if doc.get("format").and_then(Value::as_str) != Some(FORMAT) {
-        return Err(err(format!("{p} is not a controls preset (format must be {})", py_str(FORMAT))));
+        return Err(err(format!("{p} is not a controls preset (format must be {}).{SAVE_AGAIN}", py_str(FORMAT))));
     }
     let v = doc.get("version").unwrap_or(&Value::Null);
     // Python compares with ==, where 1.0 and True equal 1
     if !(v.as_f64() == Some(VERSION as f64) || v.as_bool() == Some(true)) {
-        return Err(err(format!("{p}: preset version {}; this SDK reads version {VERSION}", py_json(v))));
+        return Err(err(format!("{p}: preset version {}; this SDK reads version {VERSION}.{SAVE_AGAIN}", py_json(v))));
     }
     let controls_ok = doc
         .get("controls")
@@ -151,7 +153,7 @@ pub fn read_preset(path: &Path) -> Result<Value> {
         .is_some_and(|c| c.values().all(|e| e.get("value").is_some()));
     if !doc.get("device").is_some_and(Value::is_object) || !controls_ok {
         return Err(err(format!(
-            "{p}: needs 'device' and 'controls' as {{name: {{'value': ..., 'units': ...}}}}"
+            "{p}: needs 'device' and 'controls' as {{name: {{'value': ..., 'units': ...}}}}.{SAVE_AGAIN}"
         )));
     }
     Ok(doc)
@@ -782,12 +784,12 @@ mod tests {
              format!("{at}: needs 'device' and 'controls' as {{name: {{'value': ..., 'units': ...}}}}")),
         ] {
             std::fs::write(&p, text).unwrap();
-            assert_eq!(read_preset(&p).unwrap_err(), SdkError::Preset(want), "{text}");
+            assert_eq!(read_preset(&p).unwrap_err(), SdkError::Preset(format!("{want}.{SAVE_AGAIN}")), "{text}");
         }
         // bad JSON: Python's prefix; the parser's own words follow (Python's json module words them differently)
         std::fs::write(&p, "not json").unwrap();
         let e = read_preset(&p).unwrap_err().to_string();
-        assert!(e.starts_with(&format!("{at} is not a preset: ")), "{e}");
+        assert!(e.starts_with(&format!("{at} is not a preset: ")) && e.ends_with(SAVE_AGAIN), "{e}");
         // version 1.0 == 1 in Python
         std::fs::write(&p, "{\"format\": \"opticmix-controls-preset\", \"version\": 1.0, \"device\": {}, \"controls\": {}}").unwrap();
         assert!(read_preset(&p).is_ok());

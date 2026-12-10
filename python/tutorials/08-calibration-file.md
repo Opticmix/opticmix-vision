@@ -1,13 +1,14 @@
 # 08 · Calibration file
 
 Examples: [`calibration_info.py`](../examples/calibration_info.py),
-[`calibration_check.py`](../examples/calibration_check.py)
+[`calibration_check.py`](../examples/calibration_check.py),
+[`rectify_pair.py`](../examples/rectify_pair.py)
 
 ## What you will do
 
 Install the calibration file for your camera, and print what it holds: `K`, `D` and the eye size for each
 eye, the rotation `R` (with its Rodrigues vector and angle) and translation `t` from the left eye to the right
-eye, and the baseline in mm. Then check in numbers whether the file fits the camera.
+eye, and the baseline in mm. Then check in numbers whether the file fits the camera, and rectify both eyes with it.
 
 ## Before you start
 
@@ -20,6 +21,9 @@ eye, and the baseline in mm. Then check in numbers whether the file fits the cam
   has been run without a camera only.
 - `calibration_check.py` opens the camera (or reads saved pairs) and writes nothing to it. Run without a
   camera only (generated frames); not run with the camera.
+- `rectify_pair.py` (rectification) opens the camera (or reads a recording) and writes nothing to it. Preview,
+  run without a camera only (generated frames of a made-up calibration); not run with the camera, and no accuracy
+  is claimed.
 - `python -m opticmix_vision.calib show` reads the file only and does not open the camera. Run without a
   camera only (made-up calibration files); not run with the camera.
 - Run the commands from the `python/` folder of the repository — see the [tutorials README](README.md) for
@@ -36,6 +40,7 @@ python -m opticmix_vision.calib show                  # what the installed file 
 python examples/calibration_info.py
 python examples/calibration_check.py                  # point the camera at a textured scene in view of both eyes
 python examples/calibration_check.py --pairs-dir captures   # saved PNG pairs instead of the camera
+python examples/rectify_pair.py --out rectified       # rectified pairs, side by side, a line every 40 rows
 ```
 
 Without a calibration file (a made-up calibration in a temporary folder; your calibration folder is not
@@ -45,6 +50,7 @@ touched):
 python examples/calibration_info.py --synthetic
 python examples/calibration_check.py --synthetic
 python -m opticmix_vision.calib show --synthetic
+python examples/rectify_pair.py --synthetic
 ```
 
 ### Rust
@@ -170,6 +176,10 @@ left to right (p_right = R @ p_left + t, mm):
             +0.000000  +0.000000  +1.000000
   rvec      +0.000000  +0.000000  +0.000000 rad = +0.0000  +0.0000  +0.0000 deg
   rotation  0.0000 deg
+
+$ python examples/rectify_pair.py --synthetic
+synthetic: generated frames of a made-up calibration, not a camera
+rectified 10 frames: eyes 400x400 -> 400x400, horizontal field of view 90 degrees, focal length 200.0 px, baseline 64.00 mm (from the file)
 ```
 
 With no file installed, or more than one, `calibration_info.py` prints the SDK's message as is and exits with
@@ -252,7 +262,12 @@ the eye size (`size`): a pixel outside the image comes back as it is.
 - `calib show` prints every value of the file: R in full, and the same rotation as a Rodrigues vector
   (`cv2.Rodrigues(R)`, in rad and in degrees) with its angle and axis. `calib show --json`, or `calib.show()` in
   Python, gives the same values as a dict.
-- Rectification and depth are not in this package; the calibration is the file and its values.
+- `rectify_pair.py` makes the maps once with `rectify.stereo_rectify_maps(calib, *, rectified_hfov_deg=90.0,
+  new_size=None, map_type=None)` and applies them to every frame with `rectify.remap_pair(left, right, maps)`. `--hfov` (the
+  horizontal field of view of the flat images) and `--size` choose what is kept: a fisheye eye cannot be rectified
+  to 180° or more, and what lies outside the chosen view is cut off. In the rectified images a point lies on the
+  same row in both eyes; if it does not, check the file with `calib check`. Preview, not run with the camera.
+- Depth is not in this package.
 
 ## If it does not work
 
@@ -264,6 +279,8 @@ See [When something goes wrong](../README.md#when-something-goes-wrong) and
   names.
 - **"This calibration is for 800x800 eyes. Open the 1600x800 mode."** — open the mode the message names;
   `DeviceConfig.weevia_s1()` opens 1600×800 unless you override `width` or `height`.
+- **"The left eye is 640x400; these maps are for 800x800 eyes. Open the 1600x800 mode, …"** (`remap_pair`) — the
+  frames come from another mode than the calibration's; open the mode it names, or use the file made for that mode.
 - **"ControlsUnavailable: opticmix_vision._core (the compiled extension) is not installed"** — reading a
   calibration file needs the compiled extension; install the wheel with the same `python` you run the example with
   (`python -m pip install opticmix-vision`).
@@ -281,3 +298,4 @@ See [When something goes wrong](../README.md#when-something-goes-wrong) and
   Run it above.
 - `calibration_check.py` and `python -m opticmix_vision.calib` (`add`, `list`, `show`): no Rust example yet. The
   Rust crate reads files only: install the file with `python -m opticmix_vision.calib add`.
+- `rectify_pair.py`: no Rust example; the `opticmix-vision` crate has no rectification.

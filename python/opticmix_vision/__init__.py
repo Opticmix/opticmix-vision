@@ -15,7 +15,8 @@ Public modules:
                control values; play a recording back (seek, speed, loop, pause) through Device
   doctor       `python -m opticmix_vision.doctor`: versions, devices, USB details, calibration — for bug reports
 
-Making a calibration, rectification, depth and hand tracking are not in this package.
+Making a calibration, depth and hand tracking are not in this package; rectification (`opticmix_vision.rectify`) is a
+preview, not run with the camera.
 """
 
 from __future__ import annotations
@@ -46,7 +47,7 @@ from .controls import (
 )
 from .led import DEFAULT_LED_PROP, LedControl, LedControlUnavailable
 
-__version__ = "0.0.13"
+__version__ = "0.0.14"
 
 __all__ = [
     "__version__",

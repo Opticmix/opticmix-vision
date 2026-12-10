@@ -15,7 +15,7 @@ pip install opticmix-vision
 
 This installs a wheel that carries a compiled extension, so nothing has to be
 built. The same file is attached to the GitHub release
-[v0.0.13](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.13).
+[v0.0.14](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.14).
 On Windows, verified on Windows 11 only. There is no wheel for macOS, and macOS
 has not been run.
 
@@ -48,7 +48,8 @@ pip install "git+https://github.com/Opticmix/opticmix-vision#subdirectory=python
 | Folder | What it holds |
 |---|---|
 | [`python/`](python/) | the `opticmix_vision` package, its tests and examples. Start with [python/README.md](python/README.md) |
-| [`rust/`](rust/) | `opticmix-vision`, the Rust crate behind camera controls and device listing, `opticmix-geom`, the calibration-file checks, and the extension that exposes them to Python as `opticmix_vision._core`. `opticmix-vision` can also be used from Rust (camera, controls, the installed calibration file) as a preview that has not yet been verified against the camera — see [its README](rust/opticmix-vision/README.md) |
+| [`rust/`](rust/) | `opticmix-vision`, the Rust crate behind camera controls and device listing, `opticmix-geom`, the calibration-file checks and the rectification maps (preview, not run with the camera), and the extension that exposes them to Python as `opticmix_vision._core`. `opticmix-vision` can also be used from Rust (camera, controls, the installed calibration file) as a preview that has not yet been verified against the camera — see [its README](rust/opticmix-vision/README.md) |
+| [`docker/`](docker/) | a Dockerfile: this package from PyPI on Ubuntu 22.04 or 24.04, without ROS. Preview, not run with the camera; see [python/README.md](python/README.md#docker) |
 | [`ros2/`](ros2/) | weevia_ros — experimental ROS 2 package, not a supported feature; see [ros2/README.md](ros2/README.md) |
 
 What changed between releases: [python/CHANGELOG.md](python/CHANGELOG.md). We aim to release about once a month.

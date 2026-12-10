@@ -335,3 +335,270 @@ def test_the_settings_poll_and_the_redraw_read_no_control_while_streaming(app, m
         time.sleep(0.01)
     assert n["polls"] >= 3 and n["ticks"] >= 10, n
     assert n["reads"] == 0, n
+
+
+class _NoWindow:
+    """Stands in for ExplorerApp in the command-line tests: records what main passed and opens nothing."""
+    made: list = []
+
+    def __init__(self, **kwargs):
+        _NoWindow.made.append(kwargs)
+        self.summary_line = "[explorer] frames 5 saved 0 fps 90.0 elapsed 0.1 s writes 0" + (
+            " read-only" if kwargs["read_only"] else "")
+
+    def run(self):
+        return 0
+
+
+@pytest.fixture
+def no_window(monkeypatch):
+    from opticmix_vision.explorer import app as app_mod
+    monkeypatch.setattr(app_mod.sys, "platform", "win32")
+    _NoWindow.made = []
+    monkeypatch.setattr(app_mod, "ExplorerApp", _NoWindow)
+    monkeypatch.setattr(app_mod, "Device", lambda *a, **k: pytest.fail("a camera was opened"))
+    return _NoWindow
+
+
+@pytest.mark.parametrize("argv", [["--synthetic", "--bogus"], ["--frame", "5"], ["--frames", "0"], ["--frames", "x"],
+                                  ["--read-only=yes"], ["--frames", "5", "extra"], ["--seconds", "0"],
+                                  ["--seconds", "nan"], ["--seconds", "inf"], ["--sec", "5"]])
+def test_a_bad_argument_is_refused_before_any_window_or_camera(no_window, capsys, argv):
+    from opticmix_vision.explorer.app import main
+    with pytest.raises(SystemExit) as e:
+        main(argv)
+    assert e.value.code == 2
+    assert no_window.made == []
+    assert "usage: opticmix-explorer" in capsys.readouterr().err
+
+
+def test_frames_and_read_only_reach_the_window_and_the_summary_line_is_printed(no_window, capsys):
+    from opticmix_vision.explorer.app import main
+    assert main(["--synthetic", "--frames", "5", "--read-only"]) == 0
+    assert no_window.made == [{"synthetic": True, "usb_location": None, "max_frames": 5, "read_only": True,
+                               "seconds": 120.0}]
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "[explorer] read-only: camera controls are not written (the Settings window writes nothing)"
+    assert out[-1] == "[explorer] frames 5 saved 0 fps 90.0 elapsed 0.1 s writes 0 read-only"
+
+
+def test_without_the_options_the_window_runs_until_closed_and_may_write(no_window, capsys):
+    from opticmix_vision.explorer.app import main
+    assert main(["--synthetic"]) == 0
+    assert no_window.made == [{"synthetic": True, "usb_location": None, "max_frames": None, "read_only": False,
+                               "seconds": None}]
+    assert capsys.readouterr().out.splitlines() == ["[explorer] frames 5 saved 0 fps 90.0 elapsed 0.1 s writes 0"]
+
+
+def _wait_frames(app, n):
+    import time
+    t0 = time.monotonic()
+    while app.worker.frames < n and time.monotonic() - t0 < 5:
+        time.sleep(0.01)
+    return app.worker.frames
+
+
+def test_the_frame_limit_finishes_with_0_and_a_stream_error_or_no_camera_with_2(app):
+    try:
+        assert app._outcome() is None, "without --frames the window stays open"
+        app.max_frames = 10**9
+        assert app._outcome() is None
+        app.max_frames = 1
+        assert _wait_frames(app, 1) >= 1
+        assert app._outcome() == 0
+        app.max_frames = 10**9
+        app.worker.error = "DeviceError: unplugged"
+        assert app._outcome() == 2
+        app.worker.error = None
+        devices, app._devices = app._devices, []
+        assert app._outcome() == 2
+        app._devices = devices
+    finally:
+        app.max_frames = None
+        app.worker.error = None
+
+
+def test_the_capture_worker_stops_reading_after_its_frame_limit():
+    import time
+    from opticmix_vision.explorer.capture import CaptureWorker
+    from opticmix_vision.synthetic import SyntheticStereoSource
+    w = CaptureWorker(lambda: SyntheticStereoSource(eye_size=(32, 16), realtime=False), max_frames=5)
+    w.start()
+    t0 = time.monotonic()
+    while w.is_running and time.monotonic() - t0 < 5:
+        time.sleep(0.01)
+    assert not w.is_running and w.frames == 5 and w.error is None
+
+
+def test_the_summary_line_has_the_viewers_fields_and_the_write_count(app):
+    import re
+    line = app.summary()
+    assert re.fullmatch(r"\[explorer\] frames \d+ saved \d+ fps \d+\.\d elapsed \d+\.\d s writes \d+", line), line
+    c = app.source.controls
+    c.set("gain", c.get("gain") + 1)
+    c.flush(timeout=5)
+    assert int(app.summary().split(" writes ")[1].split()[0]) >= 1
+
+
+def test_read_only_settings_window_disables_every_writer_writes_nothing_and_says_read_only(app, tmp_path):
+    from opticmix_vision.explorer.settings_window import SettingsWindow
+    from opticmix_vision.explorer.state import READ_ONLY_FLAG_NOTE
+    _open(app)
+    c, be = app.source.controls, app.source._sim
+    c.save_preset(tmp_path / "p.json")
+    c.set("gain", c.get("gain") + 30)
+    c.flush(timeout=5)
+    s = SettingsWindow(app.root, app._current_controls, read_only=True)
+    s.top.withdraw()
+    try:
+        assert s.read_only
+        writers = {n: w for n, w in s.widgets.items() if not isinstance(w, tk.Label)}
+        assert writers and {str(w.cget("state")) for w in writers.values()} == {"disabled"}
+        assert [str(b.cget("state")) for b in (s.reset_button, s.load_preset_button, s.save_preset_button)] == [
+            "disabled", "disabled", "normal"]
+        assert READ_ONLY_FLAG_NOTE in s.banner.cget("text").splitlines()
+        n0 = len(be.writes)
+        s.vars["gain"].set(c.get("gain") + 20)
+        s._release("gain")
+        s._apply("gain")
+        s._do_reset()
+        s._do_load_preset(str(tmp_path / "p.json"))
+        app.root.update()
+        c.flush(timeout=5)
+        assert len(be.writes) == n0
+        assert s.status_labels["gain"].cget("text") == "read-only: not written"
+        assert s.preset_label.cget("text") == "read-only: not written"
+    finally:
+        s.close()
+
+
+def test_the_gear_opens_the_settings_window_read_only_when_the_explorer_is(app):
+    if app.settings is not None and app.settings.alive:
+        app.settings.close()
+    app.read_only = True
+    try:
+        app._open_settings()
+        assert app.settings.read_only
+        app._refresh_stats()
+        assert "READ-ONLY" in app.live_var.get()
+    finally:
+        app.settings.close()
+        app.settings = None
+        app.read_only = False
+
+
+def test_cli_synthetic_frames_closes_by_itself_and_prints_one_summary_line():
+    import re
+    import subprocess
+    import sys
+    from pathlib import Path
+    import opticmix_vision
+    r = subprocess.run([sys.executable, "-m", "opticmix_vision.explorer", "--synthetic", "--frames", "5", "--read-only"],
+                       cwd=Path(opticmix_vision.__file__).resolve().parents[1], capture_output=True, text=True,
+                       timeout=60)
+    if r.returncode != 0 and "TclError" in r.stderr:
+        pytest.skip(f"no display: {r.stderr.strip().splitlines()[-1]}")
+    assert r.returncode == 0, r.stderr
+    last = r.stdout.strip().splitlines()[-1]
+    assert re.fullmatch(r"\[explorer\] frames 5 saved 0 fps \d+\.\d elapsed \d+\.\d s writes 0 read-only", last), last
+
+
+def test_a_failed_guarded_control_write_still_counts_in_the_summary(app):
+    """A write the driver rejected still reached the device: the summary counts attempts, not only successes."""
+    from opticmix_vision._ctrl_sim import SimBackend
+    from opticmix_vision.controls import Controls
+    from opticmix_vision.explorer import app as app_mod
+    app._writes0 = app_mod._write_total()
+    before = app.writes()
+    c = Controls(SimBackend(fail_keys={"gain"}), guard=True)
+    try:
+        c.set("gain", c.get("gain") + 1)
+        c.flush(timeout=5)
+    finally:
+        c.close()
+    assert app.writes() == before + 1
+    assert int(app.summary().split(" writes ")[1].split()[0]) >= 1
+
+
+def _run_window(body: str):
+    """Runs an ExplorerApp in its own process (one Tk root per process) and returns (exit code, summary line)."""
+    import subprocess
+    import sys
+    import textwrap
+    from pathlib import Path
+    import opticmix_vision
+    script = ("import sys, threading\n"
+              "from opticmix_vision.explorer import app as app_mod\n"
+              + textwrap.dedent(body)
+              + "code = app.run()\nprint(app.summary_line, flush=True)\nsys.exit(code)\n")
+    r = subprocess.run([sys.executable, "-c", script], cwd=Path(opticmix_vision.__file__).resolve().parents[1],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode != 0 and "TclError" in r.stderr:
+        pytest.skip(f"no display: {r.stderr.strip().splitlines()[-1]}")
+    assert r.stdout.strip(), r.stderr
+    return r.returncode, r.stdout.strip().splitlines()[-1]
+
+
+def test_the_time_limit_closes_the_window_even_while_reading_a_frame_hangs():
+    code, last = _run_window("""
+        from opticmix_vision import synthetic
+        synthetic.SyntheticStereoSource.read = lambda self: threading.Event().wait()
+        app = app_mod.ExplorerApp(synthetic=True, seconds=1, read_only=True)
+    """)
+    assert code == 2, last
+    assert last.startswith("[explorer] frames 0 ") and last.endswith(" read-only last_error: time limit"), last
+
+
+def test_closing_before_the_frame_count_exits_2():
+    code, last = _run_window("""
+        app = app_mod.ExplorerApp(synthetic=True, max_frames=10**9, read_only=True)
+        app.root.after(500, app.close)
+    """)
+    assert code == 2, last
+    assert last.endswith(" read-only last_error: closed before 1000000000 frames"), last
+
+
+def test_read_only_exits_2_when_a_write_was_counted():
+    code, last = _run_window("""
+        app = app_mod.ExplorerApp(synthetic=True, max_frames=10**9, read_only=True)
+        def write_then_close():
+            if app.source is None:
+                app.root.after(50, write_then_close)
+                return
+            c = app.source.controls
+            c.set("gain", c.get("gain") + 1)
+            c.flush(timeout=5)
+            app.close()
+        app.root.after(50, write_then_close)
+    """)
+    assert code == 2, last
+    assert " writes 1 " in last and last.endswith(" read-only last_error: read-only but writes 1"), last
+
+
+def test_read_only_exits_2_when_the_writes_cannot_be_counted():
+    code, last = _run_window("""
+        app_mod._write_total = lambda: None
+        app = app_mod.ExplorerApp(synthetic=True, max_frames=3, read_only=True)
+    """)
+    assert code == 2, last
+    assert " writes ? " in last and last.endswith(" read-only last_error: read-only but writes ?"), last
+
+
+@pytest.mark.parametrize("argv, seconds", [(["--synthetic"], None), (["--synthetic", "--frames", "5"], 120.0),
+                                           (["--synthetic", "--seconds", "30"], 30.0),
+                                           (["--synthetic", "--frames", "5", "--seconds", "300"], 300.0)])
+def test_the_time_limit_is_off_by_default_and_120_s_with_frames(no_window, argv, seconds):
+    from opticmix_vision.explorer.app import main
+    assert main(argv) == 0
+    assert no_window.made[0]["seconds"] == seconds
+
+
+def test_a_window_opened_without_options_sets_no_time_limit_timer(app):
+    pending = [app.root.tk.call("after", "info", i)[0] for i in app.root.tk.splitlist(app.root.tk.call("after", "info"))]
+    assert pending and not any("_time_up" in str(script) for script in pending), pending
+
+
+def test_a_write_count_without_attempts_from_an_older_core_reads_as_unknown(monkeypatch):
+    from opticmix_vision.explorer import app as app_mod
+    monkeypatch.setattr(app_mod, "write_counts", lambda: {"_total": 0})
+    assert app_mod._write_total() is None

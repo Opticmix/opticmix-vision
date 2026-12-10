@@ -210,10 +210,10 @@ $ python -m opticmix_vision.viewer --synthetic --headless --frames 60
 
 $ python examples/record_video.py --synthetic --seconds 1
 negotiated: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-wrote 96 frames (640x200, MJPG) to recording.avi, labelled 90 fps; frames arrived at 94.7 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in recording.json
+wrote 91 frames (640x200, MJPG) to recording.avi, labelled 90 fps; frames arrived at 90.0 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in recording.json
 
 $ python -m opticmix_vision.viewer --recording recording.avi --headless
-[viewer] frames 96 saved 0 fps 2754.7
+[viewer] frames 91 saved 0 fps 1963.9
 ```
 
 With `--headless`, frames are not paced, so this rate is only how fast the loop ran. Without `--headless`,
@@ -263,7 +263,7 @@ The explorer has no keyboard shortcuts; everything is a button or a list.
 - **Top bar, left:** `LIVE` (streaming), `IDLE` or `ERROR`, and the **mode** list. If the mode list cannot be
   read, the bottom bar says `Could not read the mode list (needs ffmpeg) — opening 1600×800 MJPG`.
 - **Top bar, right:** the **device** list (`ID:`), which starts on the Weevia S1 if one is connected and on
-  the first camera otherwise; the camera's USB details from the operating system, without opening it —
+  the first camera otherwise; the camera's USB details from the operating system —
   `VID:PID · REV <USB device revision> · <link speed> · no serial` (`USB: — · no serial` when no Weevia S1 is
   found, `synthetic · no serial` with `--synthetic`); `no serial` because the camera reports no USB serial
   number, so two units cannot be told apart by name — label them physically, or open one by its USB location
@@ -305,7 +305,7 @@ the bottom.
 
 ## If it does not work
 
-Run `python -m opticmix_vision.doctor` and paste its output into an issue; it does not open the camera.
+Run `python -m opticmix_vision.doctor` and paste its output into an issue.
 See [When something goes wrong](../README.md#when-something-goes-wrong) in the package README. The viewer
 prints `[viewer] could not open the camera: …` with the SDK's message when it cannot open the camera; the
 explorer shows the message over the video with `ERROR` — press the refresh button to look again.

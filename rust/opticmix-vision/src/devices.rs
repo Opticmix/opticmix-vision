@@ -11,7 +11,7 @@
 //! has was refused (Python DirectShow, Rust Media Foundation); not run with two cameras.
 //!
 //! Each listed device also carries its USB IDs (`vid`, `pid`, `bcd_device`) and link speed (`link_speed`), read from
-//! the device tree and the USB hub driver without opening the device — the values `python -m opticmix_vision.doctor`
+//! the device tree (cfgmgr32) and the USB hub driver — the values `python -m opticmix_vision.doctor`
 //! prints for it. Linux (`list_v4l2_devices`, feature `capture`): from sysfs. Not read with the camera: only made-up
 //! device lists and sysfs trees have been run.
 
@@ -35,8 +35,8 @@ pub struct DeviceInfo {
     /// with the camera, and not with two cameras: only made-up device lists have been run.
     pub usb_location: Option<String>,
     /// The USB vendor ID (`idVendor`), e.g. `0x1D6B`. Windows: from the USB device's hardware IDs
-    /// (`USB\VID_1D6B&PID_0200&REV_0409`, `DEVPKEY_Device_HardwareIds`), read from the device tree without opening
-    /// the device — the doctor's `VID:PID`. Linux: sysfs `idVendor` (`list_v4l2_devices`). `None` when it cannot be
+    /// (`USB\VID_1D6B&PID_0200&REV_0409`, `DEVPKEY_Device_HardwareIds`), read from the device tree (cfgmgr32)
+    /// — the doctor's `VID:PID`. Linux: sysfs `idVendor` (`list_v4l2_devices`). `None` when it cannot be
     /// read; other systems do not read it.
     pub vid: Option<u16>,
     /// The USB product ID (`idProduct`), e.g. `0x0200`; read as `vid`.
@@ -46,7 +46,7 @@ pub struct DeviceInfo {
     /// been verified.
     pub bcd_device: Option<u16>,
     /// The speed of the USB link, as the hub driver the device is plugged into reports it for that port (the
-    /// doctor's "link speed", read the way Microsoft's USBView does; the device is not opened): `"Low"` (1.5 Mb/s),
+    /// doctor's "link speed", read from the USB hub driver the way Microsoft's USBView does): `"Low"` (1.5 Mb/s),
     /// `"Full"` (12 Mb/s), `"High"` (480 Mb/s), `"Super"` (5 Gb/s) or `"Super+"` (10 Gb/s or more). `None` when it
     /// cannot be read — the hub cannot be asked, or the hub's port holds another device. Linux: sysfs `speed`
     /// (`list_v4l2_devices`), the same words. Other systems do not read it.

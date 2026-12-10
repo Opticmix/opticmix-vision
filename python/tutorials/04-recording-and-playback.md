@@ -65,40 +65,40 @@ Output with `--synthetic` (generated frames); with the camera the numbers differ
 ```text
 $ python examples/record_video.py --synthetic --seconds 1
 negotiated: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-wrote 96 frames (640x200, MJPG) to recording.avi, labelled 90 fps; frames arrived at 94.7 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in recording.json
+wrote 91 frames (640x200, MJPG) to recording.avi, labelled 90 fps; frames arrived at 90.0 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in recording.json
 
 $ python examples/play_recording.py recording.avi --headless
 recorded mode: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-96 frames, 1.00 s, codec MJPG, compressed True
-read 96 frames from recording.avi
+91 frames, 1.00 s, codec MJPG, compressed True
+read 91 frames from recording.avi
 whole recording: late 0, estimated missed 0 (from the recorded frame times)
-over the 96 frames read (first frame 0, last frame 95): late 0, estimated missed 0
+over the 91 frames read (first frame 0, last frame 90): late 0, estimated missed 0
 
 $ python examples/play_recording.py recording.avi --headless --start-seconds 0.5 --speed 2
 recorded mode: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-96 frames, 1.00 s, codec MJPG, compressed True
-start at frame 50
+91 frames, 1.00 s, codec MJPG, compressed True
+start at frame 45
 read 46 frames from recording.avi
 whole recording: late 0, estimated missed 0 (from the recorded frame times)
-over the 46 frames read (first frame 50, last frame 95): late 0, estimated missed 0
+over the 46 frames read (first frame 45, last frame 90): late 0, estimated missed 0
 
 $ python examples/play_recording.py recording.avi --headless --loop --frames 150
 recorded mode: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-96 frames, 1.00 s, codec MJPG, compressed True
+91 frames, 1.00 s, codec MJPG, compressed True
 read 150 frames from recording.avi
 whole recording: late 0, estimated missed 0 (from the recorded frame times)
-over the 150 frames read (first frame 0, last frame 53): late 0, estimated missed 0
+over the 150 frames read (first frame 0, last frame 58): late 0, estimated missed 0
 
 $ python examples/record_video.py --synthetic --seconds 1 --lossless --out lossless.mkv
 negotiated: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-wrote 95 frames (640x200, FFV1, lossless) to lossless.mkv, labelled 90 fps; frames arrived at 93.9 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in lossless.json
+wrote 91 frames (640x200, FFV1, lossless) to lossless.mkv, labelled 90 fps; frames arrived at 90.0 per second (host-measured); while recording: late 0, estimated missed 0; dropped by the write queue 0; info in lossless.json
 
 $ python examples/play_recording.py lossless.mkv --headless
 recorded mode: {'width': 640, 'height': 200, 'fps': 90.0, 'fourcc': 'SYNT', 'backend_name': 'synthetic'}
-95 frames, 1.00 s, codec FFV1, compressed False
-read 95 frames from lossless.mkv
+91 frames, 1.00 s, codec FFV1, compressed False
+read 91 frames from lossless.mkv
 whole recording: late 0, estimated missed 0 (from the recorded frame times)
-over the 95 frames read (first frame 0, last frame 94): late 0, estimated missed 0
+over the 91 frames read (first frame 0, last frame 90): late 0, estimated missed 0
 ```
 
 - `record_video.py` writes three files with the same name: `recording.avi` (grayscale, left eye in the left
@@ -113,14 +113,15 @@ over the 95 frames read (first frame 0, last frame 94): late 0, estimated missed
   Through OpenCV's Media Foundation path the driver times came evenly 11.11 ms apart on one PC with one camera (once, 2026-11-24) while images repeated; these times do not show whether a new image arrived. `--backend msmf` has been run without a camera only;
   not run with the camera.
 - `late` and `estimated missed` are estimated from the CSV's frame times at the negotiated rate. The files
-  are opened before the first frame is read, so the time to open them is not a gap. The generated source then
-  sends at once the frames that came due meanwhile, which is why a second holds a few more than 90 frames.
+  are opened before the first frame is read, so the time to open them is not a gap. With `--synthetic`,
+  `--seconds` counts generated frames, not the clock: `--seconds 1` writes 1 x 90 + 1 = 91 frames on every PC,
+  however long they take, and the generated source's clock starts at the first frame read.
   When frames were missed, a last line of `record_video.py` suggests what to do; with the camera, a late
   interval is a gap in the recording.
 - `recorded mode:` is the mode the recording was made in (from the JSON), not the mode of the file.
 - `--start-seconds 0.5` starts at the first frame recorded at or after 0.5 s; `--speed 2` plays at the
   recorded pace, twice as fast. `--loop` starts again at frame 0 after the last frame, so 150 frames are read
-  from a 96-frame file; the last line's late and missed counts are over those 150 frames, and it gives the
+  from a 91-frame file; the last line's late and missed counts are over those 150 frames, and it gives the
   numbers of the first and the last frame read.
 - `compressed True` (MJPG): the pixel values differ from what the camera sent. `compressed False` (FFV1):
   the file keeps the pixel values the SDK delivered (generated frames only; not run with the camera).
@@ -248,6 +249,11 @@ is overwritten. From an MJPG recording the PNGs hold what the MJPG decodes to, n
 
 [05 · Camera controls](05-camera-controls.md): read every control the camera advertises, and write exposure
 and gain once.
+
+More recording examples, run without a camera only (each takes `--synthetic`; see `--help`):
+`examples/to_ros2_bag.py` writes a recording into a ROS 2 bag (needs `rosbags`),
+`examples/record_with_robot_state.py` records your robot's state on the clock of `host_ns` beside the frames,
+and `examples/record_on_motion.py` records only while the image changes.
 
 ## Rust
 

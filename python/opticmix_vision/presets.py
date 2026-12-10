@@ -8,7 +8,7 @@
         for w in r.results:
             print(w.name, w.status, w.kept)
 
-    python -m opticmix_vision.presets list                # the presets in store_dir() — does not open the camera
+    python -m opticmix_vision.presets list                # the presets in store_dir(); reads no frames
     python -m opticmix_vision.presets show NAME|FILE      # what a preset holds — no camera
     python -m opticmix_vision.presets save NAME           # opens the camera and reads every control
     python -m opticmix_vision.presets load NAME|FILE      # opens the camera and writes what differs
@@ -230,7 +230,7 @@ def _open(synthetic: bool, cfg: Any = None) -> Any:
 
 
 def _connected_model() -> str | None:
-    """WEEVIA_S1_NAME when one is plugged in, from the device list (DirectShow / sysfs) — the camera is not opened."""
+    """WEEVIA_S1_NAME when one is plugged in, from the device list (DirectShow / sysfs)."""
     from . import devices
     try:
         if sys.platform.startswith("linux"):
@@ -271,19 +271,21 @@ def _print_results(results: list[WriteResult] | tuple[WriteResult, ...]) -> None
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m opticmix_vision.presets",
+    ap = argparse.ArgumentParser(prog="python -m opticmix_vision.presets", allow_abbrev=False,
                                  description="Save and load camera control presets. Only save and load open the "
                                              "camera; loading writes every control that differs, in one call.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    ls = sub.add_parser("list", help="the presets in the preset folder (for the connected model, if one is found)")
+    ls = sub.add_parser("list", allow_abbrev=False,
+                        help="the presets in the preset folder (for the connected model, if one is found)")
     ls.add_argument("--model", help="only presets saved from this model (e.g. 'WN Dual Camera')")
     ls.add_argument("--all", action="store_true", help="every preset, whatever the model")
     sub.add_parser("show", help="what a preset holds").add_argument("preset", help="NAME or FILE")
-    s = sub.add_parser("save", help="read every control from the camera into NAME")
+    s = sub.add_parser("save", allow_abbrev=False, help="read every control from the camera into NAME")
     s.add_argument("name")
     s.add_argument("--note", default="")
     s.add_argument("--overwrite", action="store_true", help="replace an existing preset of that name")
-    ld = sub.add_parser("load", help=f"write a preset to the camera ('{BUILTIN}': the camera's own defaults)")
+    ld = sub.add_parser("load", allow_abbrev=False,
+                        help=f"write a preset to the camera ('{BUILTIN}': the camera's own defaults)")
     ld.add_argument("preset", help=f"NAME, FILE or {BUILTIN}")
     ld.add_argument("--dry-run", action="store_true", help="print what would change; write nothing")
     ld.add_argument("--force", action="store_true", help="load a preset saved from another model")

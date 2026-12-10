@@ -78,7 +78,9 @@ def open_camera(synthetic: bool, fps: float | None, backend: str | None = None, 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--synthetic", action="store_true", help="generated frames instead of a camera")
-    ap.add_argument("--seconds", type=float, default=5.0, help="how long to record (default 5)")
+    ap.add_argument("--seconds", type=float, default=5.0,
+                    help="how long to record (default 5); with --synthetic it counts generated frames, not the "
+                         "clock: S x fps + 1 frames, however long they take")
     ap.add_argument("--out", type=Path, default=None, help="default recording.avi (recording_lossless.mkv with --lossless)")
     ap.add_argument("--codec", default=None, help="four-character code (default MJPG, with a .avi file)")
     ap.add_argument("--lossless", action="store_true", help=f"{LOSSLESS_CODEC}: keeps the pixel values the SDK delivered")
@@ -104,10 +106,13 @@ def main() -> int:
         with open_camera(a.synthetic, a.fps, a.backend, a.device) as cam, \
                 Recorder(out, cam, codec=codec, queue_frames=a.queue_frames) as rec:
             print("negotiated:", cam.mode.to_dict())
+            generated_frames = int(a.seconds * cam.mode.fps) + 1 if a.synthetic else None
             t_end = time.perf_counter() + a.seconds
+            read = 0
             while True:
                 rec.write(cam.read())
-                if time.perf_counter() >= t_end:
+                read += 1
+                if (read >= generated_frames) if generated_frames else (time.perf_counter() >= t_end):
                     break
     except DeviceError as exc:
         print(f"Camera error: {exc}", file=sys.stderr)

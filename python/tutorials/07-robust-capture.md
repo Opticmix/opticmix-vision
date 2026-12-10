@@ -12,8 +12,8 @@ cable to be re-inserted, and opening it again. Last, let the SDK do the waiting 
 ## Before you start
 
 - [02 · Live view and frame rate](02-live-view-and-frame-rate.md) runs on your setup.
-- `threaded_capture.py` and `handle_stall.py` were added in 0.0.4, `recovery_preview.py` in 0.0.13; all three have been
-  run without a camera only. `recovery_preview.py` and `DeviceConfig.recovery` are a preview, off by default, not run with the camera.
+- `threaded_capture.py` and `handle_stall.py` were added in 0.0.4, `recovery_preview.py` in 0.0.13. `threaded_capture.py`:
+  run with the camera once (one unit, Windows 11, published 0.0.12, USB direct): 300 frames processed; `handle_stall.py`: run with the camera once (one unit, Windows 11, published 0.0.12, USB direct): 900 frames, 0 reopens — the reopen path has not met a real stall; `recovery_preview.py`: run without a camera only. `recovery_preview.py` and `DeviceConfig.recovery` are a preview, off by default, not run with the camera.
 - None of the examples writes a camera control.
 - Run the commands from the `python/` folder of the repository — see the [tutorials README](README.md) for
   which version to check out and which `python` to use.
@@ -139,8 +139,8 @@ default 90 with the camera.)
   `Recovery(hold_s=1, max_reopens=0)` holds faulty frames back for about 1 s and then raises
   `RecoveryFailed` without reopening; a failed read raises at once. Handle it like any `DeviceError`.
 - A camera found by name (`DeviceConfig.weevia_s1()`) is looked up by name again before each reopen. With
-  two or more Weevia S1 connected, pass `usb_location=`: without it the reopen does not guess which camera it
-  had, and does not open any.
+  two or more Weevia S1 connected, pass `usb_location=`: without it the reopen does not pick one: it counts a
+  `reopen_failed` that says to pass `usb_location=`.
 - Whether a reopen brings a dark or stopped eye back has not been established. See `Recovery` in the
   [API reference](../API.md).
 
@@ -160,6 +160,10 @@ See [When something goes wrong](../README.md#when-something-goes-wrong) in the p
 ## Next
 
 [08 · Calibration file](08-calibration-file.md): install the calibration file for your camera and read it.
+
+More examples, run without a camera only (each takes `--synthetic`; see `--help`): `examples/health_monitor.py`
+prints what `Device.health()` reports and what to do next, and `examples/stream_frames.py` sends both eyes over TCP
+to another computer.
 
 ## Rust
 
@@ -190,4 +194,4 @@ read 200 frames, 1 reopen(s)
 - `handle_stall` prints its first line to stderr, as the Python example does.
 - The Rust crate has nothing like `DeviceConfig.recovery` yet.
 - With the camera: `threaded_capture` — same calls run on Windows on one camera in an internal check of this
-  crate (not the statistics line); the example itself not yet. `handle_stall`: not run yet.
+  crate (not the statistics line); the example itself not yet. `handle_stall`: run with the camera once (one unit, Windows 11, published 0.0.12, USB direct): 900 frames, 0 reopens — the reopen path has not met a real stall.

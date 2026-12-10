@@ -72,9 +72,9 @@ def test_guard_state_counts_and_spacing(monkeypatch):
     assert C._not_before("gain") == 101.0
     gap, total = C._record("gain", 101.5)
     assert gap == pytest.approx(1.5) and total == 2
-    assert C.write_counts() == {"exposure": 1, "gain": 1, "_total": 2}
+    assert C.write_counts() == {"exposure": 1, "gain": 1, "_total": 2, "_attempts": 0}
     C.reset_write_counts()
-    assert C.write_counts() == {"_total": 0}
+    assert C.write_counts() == {"_total": 0, "_attempts": 0}
 
 
 def test_default_spacing_is_the_vendor_minimum_between_exposure_commands():

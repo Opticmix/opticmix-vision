@@ -123,7 +123,7 @@ pub fn open_camera_with(
     }
     #[cfg(feature = "test-support")]
     {
-        Device::open_with(cfg, Box::new(generated::Generated::new(freeze_after)))
+        Device::open_with(cfg, Box::new(generated::Generated::new(freeze_after, None)))
     }
     #[cfg(not(feature = "test-support"))]
     {
@@ -133,6 +133,24 @@ pub fn open_camera_with(
              (cargo run --release --features test-support --example {} -- --synthetic)",
             example_name()
         )))
+    }
+}
+
+pub fn open_camera_still_then_moving(synthetic: bool, period: usize) -> Result<Device> {
+    if !synthetic {
+        return Device::open(DeviceConfig::weevia_s1());
+    }
+    #[cfg(feature = "test-support")]
+    {
+        Device::open_with(
+            DeviceConfig::weevia_s1(),
+            Box::new(generated::Generated::new(None, Some(period))),
+        )
+    }
+    #[cfg(not(feature = "test-support"))]
+    {
+        let _ = period;
+        open_camera_with(DeviceConfig::weevia_s1(), true, None)
     }
 }
 
@@ -154,6 +172,7 @@ mod generated {
         /// frames 2 and 3 keep the first half of the image (one eye) the same.
         frames: Vec<Vec<u8>>,
         freeze_after: Option<usize>,
+        still_period: Option<usize>,
         n: usize,
         next: Instant,
     }
@@ -177,7 +196,7 @@ mod generated {
     }
 
     impl Generated {
-        pub fn new(freeze_after: Option<usize>) -> Generated {
+        pub fn new(freeze_after: Option<usize>, still_period: Option<usize>) -> Generated {
             let mut frames = vec![frame(0, 0), frame(64, 64)];
             if freeze_after.is_some() {
                 frames.extend([frame(0, 0), frame(0, 64)]);
@@ -185,6 +204,7 @@ mod generated {
             Generated {
                 frames,
                 freeze_after,
+                still_period,
                 n: 0,
                 next: Instant::now(),
             }
@@ -211,7 +231,8 @@ mod generated {
             }
             self.next = self.next.max(now) + Duration::from_secs_f64(1.0 / 90.0);
             let frozen = self.freeze_after.is_some_and(|f| self.n >= f);
-            let i = self.n % 2 + if frozen { 2 } else { 0 };
+            let still = self.still_period.is_some_and(|p| (self.n / p).is_multiple_of(2));
+            let i = if still { 0 } else { self.n % 2 + if frozen { 2 } else { 0 } };
             self.n += 1;
             Ok(self.frames[i].clone())
         }

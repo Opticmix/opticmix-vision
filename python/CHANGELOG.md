@@ -1,5 +1,85 @@
 # Changelog
 
+## 0.0.14 — 2026-12-10
+
+### Added
+
+- Rectification (`opticmix_vision.rectify`: `stereo_rectify_maps`, `remap_pair`, `undistort_maps`, `pinhole_matrix`,
+  `RectifyMaps`; `examples/rectify_pair.py`): with the calibration file, turns both fisheye eyes into flat (pinhole)
+  images in which a point lies on the same row in the left and the right image. Preview, run without a camera only
+  (generated frames and made-up calibrations); not run with the camera, and no accuracy is claimed. Python only: the
+  Rust crate `opticmix-vision` has no rectification.
+- `python -m opticmix_vision.mcap_export`: converts a recording to one MCAP file in the ROS 2 profile, without ROS
+  installed: `sensor_msgs/msg/Image` per eye, and `CameraInfo` from camera_info YAML files with `--camera-info`. The
+  time stamps are the recording's `host_ns`, the host's monotonic clock, not camera or wall-clock time. Needs
+  `pip install mcap`. Preview, run without a camera only (generated recordings); not run with the camera.
+- Examples, run without a camera only (generated frames); not run with the camera: `health_monitor.py`,
+  `record_with_robot_state.py`, `record_on_motion.py`, `detect_markers.py` (AprilTag / ArUco), `stream_frames.py`
+  (both eyes over TCP, no password and no encryption) and `to_ros2_bag.py` (needs `rosbags`; the bags were read back
+  with `rosbags` only); in Rust `health_monitor`, `record_with_robot_state` and `record_on_motion`.
+- Linux: `docker/Dockerfile`, this package from PyPI on Ubuntu 22.04 or 24.04 without ROS, run as a user other than
+  root. The file installs the version pinned in it, 0.0.12 in this release; another one with
+  `--build-arg OPTICMIX_VISION_VERSION=`. Preview, not run with the camera. No image is published.
+- C/C++ preview, Linux: a `.deb` of the C library (Ubuntu 22.04 and 24.04, x86_64) with the Weevia S1 udev rule is
+  attached to the GitHub release. Installed, built against and removed in containers without a camera only; not run
+  with the camera, and neither has the udev rule been.
+- C/C++ preview: the Rust `Device::health()` report in the C library (the C++ wrapper does not wrap it: call the C
+  function with `Device::handle()`; run without a camera only), and a per-function reference, `API.md`, in the
+  library's zip, tar.gz and `.deb`.
+- ROS 2 package (still experimental): launch arguments `camera_name`, `compressed` (JPEG topics through
+  `image_transport`) and `use_urdf`; services `left/set_camera_info`, `right/set_camera_info` and `get_device_info`;
+  a `device` status on `/diagnostics`; QoS overrides for the image and `camera_info` publishers; and
+  `docker/check_replay.sh`, which records and plays back generated frames. Checked without the camera only; not run with the camera.
+- Rust: `Device::health()` (`Health`), the Python `Device.health()` rule and words without the recovery counters,
+  plus `since_last_sample`. No recovery in Rust. Preview, not run with the camera.
+- The explorer: `--frames N`, `--read-only` and `--seconds S`, and a summary line when the window closes
+  (`[explorer] frames N saved S fps F elapsed T s writes W`). Run without a camera only (`--synthetic`); not run with
+  a camera.
+
+### Changed
+
+- ROS 2 package: without `baseline_m` the right-eye transform is taken from the right calibration file. The launch now
+  stops at start when a calibration file is not for 800x800 images, or when `baseline_m` differs from the file's
+  baseline by more than 1 %. `stereo.launch.py` also preloads the two component libraries, so that the container
+  finished cleanly when stopped in our replays (Humble 9 of 9, Jazzy 6 of 6, generated frames, no camera; cause of the
+  earlier exit code -11 not established).
+- `examples/record_video.py --synthetic` (and the Rust `record_video`): `--seconds` counts generated frames, not the
+  clock (seconds x frame rate + 1 frames, however long they take). With the camera it still counts the clock.
+- Viewer: a preset loaded while recording is written into the recording's JSON with each control's status at the
+  request (`"pending"` or `"skipped_same"`), not one it got a moment later.
+- Rust and C: the errors for a file that is not a preset, or is one of another version, add what to do next (save a
+  preset again from the camera); their first words are unchanged.
+- An abbreviated option (e.g. `--synth` for `--synthetic`) is now a command-line error (exit code 2) in the explorer,
+  the viewer, `doctor`, `calib`, `presets` and `mcap_export`.
+- `write_counts()` also returns `"_attempts"`: the control writes sent to the device, failed ones included (the Rust
+  `guard` module too). `"_total"` is unchanged.
+- Rust and C: the error after five undecodable MJPG samples in a row adds what to do next; its first words are
+  unchanged.
+- Documentation: the sentences saying that listing devices, reading a device's USB IDs, location and link speed,
+  running the doctor without `--open`, or a reopen that finds two Weevia S1 does not open a camera are removed. They
+  now say how each is read: the device tree (cfgmgr32) and the USB hub driver on Windows, sysfs on Linux; the doctor
+  without `--open` "lists devices and reads no frames" (on Windows with ffmpeg on PATH the DirectShow list is read
+  through ffmpeg); the C library's device list "activates no device" (Media Foundation's list) on Windows and
+  reads sysfs only on Linux. Pages: tutorials 01 and 07, the tutorials README, `tutorials/tools.md`, `API.md`, the
+  issue form, `examples/list_devices.py`, `examples/README.md`, `devices.py`, `doctor.py`, `presets.py`, the Rust
+  crate README, `src/devices.rs` and its `list_devices` example, the C library's README, `API.md`, header and
+  `list_devices.c`. Documentation only.
+- The doctor's report without `--open`: the Camera section says "not measured (add --open to open the camera,
+  measure the mode and the frame rate and read the controls)" instead of "not opened (…)", the Media Foundation
+  list "listed, not activated" instead of "listed, not opened", and the USB heading names its source ("device tree
+  (cfgmgr32); link speed from the USB hub driver" on Windows, "sysfs" on Linux) instead of "the camera is not
+  opened". Wording only; what the doctor reads is unchanged.
+- Documentation: `examples/README.md`, tutorial 07 and the Rust crate README: `threaded_capture.py`,
+  `handle_stall.py` and the Rust `handle_stall` example have been run with the camera once (one unit, Windows 11,
+  the published 0.0.12, USB connected directly): 300 frames processed; 900 frames, 0 reopens — the reopen path has
+  not met a real stall.
+- Documentation: `README.md`, "pip finds no version, or tries to build": Linux ARM64 (aarch64) has a wheel since
+  0.0.13; the sentence now names it, with the same limits as the 0.0.13 item, and still names Linux without glibc
+  (musl).
+- ROS 2 package (still experimental): `docker/Dockerfile.jazzy` and `docker/Dockerfile.humble` install SDK 0.0.13
+  (was 0.0.12). Both images built and passed the package's and the SDK's tests without a camera (2026-12-09, see
+  `ros2/README.md`, Docker); not run with the camera.
+
 ## 0.0.13 — 2026-12-08
 
 ### Added

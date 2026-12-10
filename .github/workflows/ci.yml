@@ -94,7 +94,7 @@ jobs:
       - name: Build and install the wheel
         working-directory: python
         run: |
-          python -m pip install maturin==1.16.0 pytest==9.2.0
+          python -m pip install maturin==1.16.0 pytest==9.2.0 mcap==1.7.0
           python -m maturin build --release --locked -o dist
           python -m pip install dist/*.whl
           python -m pip freeze
@@ -103,6 +103,9 @@ jobs:
       - name: PyTorch (CPU) for the torch_dataloader example
         if: matrix.python == '3.12'
         run: python -m pip install torch==2.14.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: rosbags for the to_ros2_bag example
+        if: matrix.python == '3.12'
+        run: python -m pip install rosbags==0.11.11
       # The deselected test lists the DirectShow devices of the machine it runs on.
       - name: Pytest
         working-directory: python

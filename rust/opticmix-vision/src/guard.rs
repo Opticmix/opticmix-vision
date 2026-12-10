@@ -48,6 +48,7 @@ struct State {
     last_group: HashMap<String, f64>,
     last_any: Option<f64>,
     counts: BTreeMap<String, u64>,
+    attempts: u64,
     config: Option<GuardConfig>,
 }
 
@@ -74,11 +75,14 @@ pub fn config() -> GuardConfig {
     s.config.get_or_insert_with(GuardConfig::default).clone()
 }
 
-/// Writes this process actually made — per group plus `_total`. Writes skipped because the value was the same are not counted.
+/// Writes this process actually made — per group plus `_total`, and `_attempts`: writes sent to the device, failed ones
+/// included. Writes skipped because the value was the same are not counted.
 pub fn write_counts() -> BTreeMap<String, u64> {
-    let mut out = state().counts.clone();
+    let s = state();
+    let mut out = s.counts.clone();
     let total = out.values().sum();
     out.insert("_total".into(), total);
+    out.insert("_attempts".into(), s.attempts);
     out
 }
 
@@ -86,6 +90,7 @@ pub fn write_counts() -> BTreeMap<String, u64> {
 pub fn reset_write_counts() {
     let mut s = state();
     s.counts.clear();
+    s.attempts = 0;
     s.last_group.clear();
     s.last_any = None;
 }
@@ -102,6 +107,10 @@ pub fn not_before(group: &str) -> f64 {
         t = t.max(last + cfg.global_gap_s);
     }
     t
+}
+
+pub fn record_attempt() {
+    state().attempts += 1;
 }
 
 /// Records one write → (gap since the previous write, total).
@@ -226,10 +235,12 @@ mod tests {
         assert_eq!(total, 2);
         let c = write_counts();
         assert_eq!((c["exposure"], c["gain"], c["_total"]), (1, 1, 2));
+        record_attempt();
+        assert_eq!(write_counts()["_attempts"], 1);
         reset_write_counts();
         assert_eq!(
             write_counts().into_iter().collect::<Vec<_>>(),
-            [("_total".to_string(), 0)]
+            [("_attempts".to_string(), 0), ("_total".to_string(), 0)]
         );
         set_config(GuardConfig::default());
     }

@@ -261,8 +261,12 @@ def test_explorer_lists_streams_and_controls_only_the_unit_at_the_usb_location(t
     from opticmix_vision.explorer.state import KNOWN_MODE
     streams, units = two_units
     made, real = [], app.ExplorerApp
-    monkeypatch.setattr(app, "ExplorerApp", lambda **kw: made.append(kw) or SimpleNamespace(run=lambda: 0))
-    assert app.main(["--usb-location", LOC_B]) == 0 and made == [{"synthetic": False, "usb_location": LOC_B}]
+    monkeypatch.setattr(app, "ExplorerApp", lambda **kw: made.append(kw) or SimpleNamespace(run=lambda: 0,
+                                                                                            summary_line=""))
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert app.main(["--usb-location", LOC_B]) == 0 and made == [{"synthetic": False, "usb_location": LOC_B,
+                                                                  "max_frames": None, "read_only": False,
+                                                                  "seconds": None}]
     monkeypatch.setattr(app, "list_modes", lambda name: pytest.fail("the mode list was asked of ffmpeg by name"))
     w = _window(real, LOC_B)
     w._rescan()                                        # the device list holds unit B only
@@ -391,8 +395,11 @@ def test_explorer_takes_a_usb_location_on_linux(two_units, monkeypatch, tmp_path
     made, real = [], app.ExplorerApp
     _no_ffmpeg_modes(monkeypatch, app)
     _on_linux(monkeypatch, _sysfs_usb(tmp_path, TWO_ON_LINUX))
-    monkeypatch.setattr(app, "ExplorerApp", lambda **kw: made.append(kw) or SimpleNamespace(run=lambda: 0))
-    assert app.main(["--usb-location", "1-4.2"]) == 0 and made == [{"synthetic": False, "usb_location": "1-4.2"}]
+    monkeypatch.setattr(app, "ExplorerApp", lambda **kw: made.append(kw) or SimpleNamespace(run=lambda: 0,
+                                                                                            summary_line=""))
+    assert app.main(["--usb-location", "1-4.2"]) == 0 and made == [{"synthetic": False, "usb_location": "1-4.2",
+                                                                    "max_frames": None, "read_only": True,
+                                                                    "seconds": None}]
     w = _window(real, "1-4.2")
     w._rescan()                                          # the device list holds the unit at 1-4.2 only
     assert w._devices == [DeviceInfo(2, "WN Dual Camera", "1-4.2", 0x1D6B)]
@@ -608,3 +615,21 @@ def test_calib_check_refuses(two_units, capsys, monkeypatch, argv, says):
     monkeypatch.setattr(calib, "load_calibration", lambda f: SimpleNamespace(device={"serial": "S1-0042"}))
     err = _refuses(two_units, capsys, calib.main, ["check", "--file", "S1-0042.json"] + argv, says)
     assert argv is not WRONG or _lists_the_locations(err)
+
+
+# ---------------------------------------------------------------- abbreviated options
+
+@pytest.mark.parametrize("tool, argv, short", [
+    ("viewer", ["--synth", "--headless", "--frames", "1"], "--synth"),
+    ("doctor", ["--synth"], "--synth"),
+    ("presets", ["load", "x", "--synth", "--dry-run"], "--synth"),
+    ("calib", ["show", "--synth"], "--synth"),
+    ("calib", ["check", "--synth"], "--synth"),
+    ("mcap_export", ["a.avi", "b.mcap", "--camera", "l.yaml", "r.yaml"], "--camera"),
+])
+def test_an_abbreviated_option_is_refused(two_units, capsys, tool, argv, short):
+    import importlib
+    main = importlib.import_module(f"opticmix_vision.{tool}").main
+    assert _code(main, argv) == 2
+    assert f"unrecognized arguments: {short}" in capsys.readouterr().err
+    assert two_units == ([], []), "nothing may be opened"

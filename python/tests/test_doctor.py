@@ -85,7 +85,7 @@ def test_windows_usb_details_come_from_the_device_tree(monkeypatch):
     assert "USB device revision (bcdDevice)  0409" in text
     assert "link speed                       High (480 Mb/s), device is SuperSpeed-capable" in text
     assert any("USB link is High" in f and "USB 3 port" in f for f in r["findings"])
-    assert "not opened (add --open" in text
+    assert "not measured (add --open" in text
 
 
 def test_the_report_never_calls_the_revision_a_firmware_version(monkeypatch):
@@ -132,7 +132,7 @@ def test_a_failing_device_listing_is_reported_not_raised(monkeypatch):
     assert r["video_devices"]["media_foundation"] == {"devices": [], "error": "RuntimeError: no msmf", "note": None}
     text = doctor.format_text(r)
     assert "error: RuntimeError: no dshow" in text
-    assert 'Media Foundation (backend="msmf"; listed, not opened):\n  error: RuntimeError: no msmf\n' in text
+    assert 'Media Foundation (backend="msmf"; listed, not activated):\n  error: RuntimeError: no msmf\n' in text
 
 
 # ---------------------------------------------------------------- Windows: the Media Foundation list beside DirectShow
@@ -169,7 +169,7 @@ def test_windows_prints_both_lists_and_a_line_when_the_weevia_index_differs(monk
         "  0  WN Dual Camera",
         "  1  Laptop AF webcam",
         "  2  Laptop webcam",
-        'Media Foundation (backend="msmf"; listed, not opened):',
+        'Media Foundation (backend="msmf"; listed, not activated):',
         "  0  Laptop webcam",
         "  1  WN Dual Camera",
         "  2  Laptop AF webcam",
@@ -202,7 +202,7 @@ def test_a_weevia_in_one_list_only_or_at_other_places_is_a_line(monkeypatch, ds,
     text = doctor.format_text(r)
     assert note in text and not any(note in f for f in r["findings"])
     if not mf:
-        assert 'Media Foundation (backend="msmf"; listed, not opened):\n  (none)\n' in text
+        assert 'Media Foundation (backend="msmf"; listed, not activated):\n  (none)\n' in text
 
 
 def test_a_failing_media_foundation_listing_keeps_the_directshow_part(monkeypatch):
@@ -384,7 +384,7 @@ def test_a_camera_that_does_not_open_is_a_finding():
     assert "open failed: RuntimeError: failed to open the camera" in doctor.format_text(r)
 
 
-def test_without_open_the_camera_is_not_opened(no_hardware):
+def test_without_open_the_camera_section_is_not_measured(no_hardware):
     r = doctor.collect(synthetic=True)
     assert r["camera"] is None
 

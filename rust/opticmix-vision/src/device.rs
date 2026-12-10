@@ -9,6 +9,7 @@ use crate::config::{DeviceConfig, NegotiatedMode};
 use crate::controls::Controls;
 use crate::decode::decode_mjpg_gray;
 use crate::error::{Result, SdkError};
+use crate::health::{DarkWatch, Health};
 use crate::led::LedControl;
 use crate::stall::StallCheck;
 use crate::stereo::{split_stereo, GrayImage};
@@ -137,6 +138,8 @@ pub struct Device {
     driver_missed: u64,
     stats: FrameStats,
     controls: Option<Arc<Controls>>,
+    eyes: DarkWatch,
+    last_host_ns: Option<u64>,
 }
 
 impl Device {
@@ -195,7 +198,19 @@ impl Device {
     fn wrap(cfg: DeviceConfig, cap: Box<dyn Capture>) -> Device {
         let stall = StallCheck::new(cfg.stall_frames);
         let stats = FrameStats::new(cap.mode().fps);
-        Device { cfg, cap, stall, index: 0, dropped: 0, last_sequence: None, driver_missed: 0, stats, controls: None }
+        Device {
+            cfg,
+            cap,
+            stall,
+            index: 0,
+            dropped: 0,
+            last_sequence: None,
+            driver_missed: 0,
+            stats,
+            controls: None,
+            eyes: DarkWatch::default(),
+            last_host_ns: None,
+        }
     }
 
     pub fn config(&self) -> &DeviceConfig {
@@ -245,7 +260,11 @@ impl Device {
                 }
                 p.recorded_ns(p.position())
             }
-            None => host_ns(),
+            None => {
+                let now = host_ns();
+                self.last_host_ns = Some(now);
+                now
+            }
         };
         self.stats.add(t);
         if let Some(s) = info.driver_sequence {
@@ -295,7 +314,9 @@ impl Device {
                     bad += 1;
                     if bad >= MAX_UNDECODABLE_IN_A_ROW {
                         return Err(SdkError::Device(format!(
-                            "{bad} MJPG frames in a row could not be decoded (the last: {e})"
+                            "{bad} MJPG frames in a row could not be decoded (the last: {e}); read again. If it goes \
+                             on, close the device; {}",
+                            crate::error::STOPPED_NEXT
                         )));
                     }
                 }
@@ -303,6 +324,7 @@ impl Device {
         };
         let (left, right) = split_stereo(&g, self.cfg.layout, self.cfg.lr_order)?;
         self.stall.check(&left, &right)?;
+        self.eyes.note(&left, &right);
         let index = match self.cap.playback() {
             Some(p) => p.position() as u64,
             None => self.index,
@@ -391,6 +413,22 @@ impl Device {
     /// per-eye counts (left 0, right 0). A count above 0: generated frames only.
     pub fn repeated_frames(&self) -> Option<u64> {
         self.stall.repeated()
+    }
+
+    pub fn health(&self) -> Health {
+        let expected_fps = self.cap.mode().fps;
+        let actual_fps = self.stats.fps();
+        let slow = crate::health::is_slow(self.stats.recent.len() > FPS_WINDOW, actual_fps, expected_fps);
+        Health {
+            problems: crate::health::problems(self.eyes.last, self.stall.last_same(), slow),
+            frames: self.eyes.frames,
+            dark_run: self.eyes.run,
+            dark_frames: self.eyes.total,
+            identical_run: self.stall.identical_run(),
+            actual_fps,
+            expected_fps,
+            since_last_sample: self.last_host_ns.map(|t| Duration::from_nanos(host_now_ns().saturating_sub(t))),
+        }
     }
 
     /// This camera's controls (opened on first call). For writes, one `set_many` at startup is recommended.
@@ -675,7 +713,96 @@ mod tests {
             Some(2),
             "the frame that ends in the stall error counts too"
         );
+        let h = d.health();
+        assert_eq!(h.frames, 2, "the frame that ends in the stall error is not a frame read() gave");
+        assert_eq!(h.problems, ["left_repeated", "right_repeated"]);
+        assert_eq!(h.identical_run, Some([2, 1]), "the left eye ended the check before the right was counted");
         assert_eq!(d.read().unwrap().index, 2);
+    }
+
+    fn health_cfg() -> DeviceConfig {
+        DeviceConfig { stall_frames: 90, ..cfg() }
+    }
+
+    fn open_health(frames: Vec<Vec<u8>>) -> Device {
+        Device::open_with(health_cfg(), Box::new(FakeCapture::new(frames, 16, 8))).unwrap()
+    }
+
+    #[test]
+    fn health_names_a_dark_eye_and_the_frames_still_come_through() {
+        let mut d = open_health(vec![sbs(40, 200), sbs(50, 210), sbs(60, 0), sbs(70, 0), sbs(80, 0)]);
+        let h = d.health();
+        assert!(h.ok() && h.problems.is_empty() && h.frames == 0 && h.since_last_sample.is_none(), "{h:?}");
+        let left_dark: Vec<bool> = (0..5).map(|_| d.read().unwrap().left.data.iter().all(|&v| v <= 1)).collect();
+        assert_eq!(left_dark, [false, false, true, true, true]);
+        let h = d.health();
+        assert_eq!(h.problems, ["left_dark", "left_repeated"]);
+        assert!(!h.ok());
+        assert_eq!((h.frames, h.dark_run, h.dark_frames), (5, [3, 0], [3, 0]));
+        assert_eq!(h.identical_run, Some([2, 0]));
+        assert_eq!(h.expected_fps, 90.0);
+    }
+
+    #[test]
+    fn health_names_both_dark_and_repeated_eyes() {
+        let mut d = open_health(vec![sbs(0, 0), sbs(0, 0), sbs(30, 90), sbs(40, 90)]);
+        d.read().unwrap();
+        assert_eq!(d.health().problems, ["both_dark"]);
+        d.read().unwrap();
+        assert_eq!(d.health().problems, ["both_dark", "left_repeated", "right_repeated"]);
+        d.read().unwrap();
+        d.read().unwrap();
+        assert_eq!(d.health().problems, ["left_repeated"]);
+        assert_eq!(d.health().identical_run, Some([1, 0]));
+    }
+
+    #[test]
+    fn a_live_frame_ends_the_dark_run_and_the_dark_count_stays() {
+        let mut d = open_health(vec![sbs(10, 0), sbs(20, 0), sbs(30, 40), sbs(0, 50)]);
+        (0..3).for_each(|_| drop(d.read().unwrap()));
+        let h = d.health();
+        assert_eq!((h.problems.len(), h.dark_run, h.dark_frames), (0, [0, 0], [2, 0]));
+        d.read().unwrap();
+        let h = d.health();
+        assert_eq!((h.problems, h.dark_run, h.dark_frames), (vec!["right_dark"], [0, 1], [2, 1]));
+    }
+
+    #[test]
+    fn health_has_no_identical_run_when_the_stall_check_is_off() {
+        let cfg = DeviceConfig { stall_frames: 0, ..cfg() };
+        let mut d = Device::open_with(cfg, Box::new(FakeCapture::new(vec![sbs(10, 20); 2], 16, 8))).unwrap();
+        d.read().unwrap();
+        d.read().unwrap();
+        let h = d.health();
+        assert_eq!(h.identical_run, None);
+        assert!(h.problems.is_empty(), "nothing is compared, so nothing is named repeated: {h:?}");
+    }
+
+    #[test]
+    fn slow_is_named_once_the_rate_window_is_full() {
+        let frames: Vec<Vec<u8>> = (0..32u8).map(|i| sbs(10 + 5 * i, 20 + 5 * i)).collect();
+        let mut d = open_health(frames);
+        host_times_ms(&(0..32).map(|i| 1000 * i).collect::<Vec<_>>());
+        for _ in 0..30 {
+            d.read().unwrap();
+        }
+        assert!(d.health().problems.is_empty(), "30 samples: the window is not full yet");
+        d.read().unwrap();
+        let h = d.health();
+        assert_eq!(h.problems, ["slow"]);
+        assert_eq!((h.expected_fps, h.actual_fps), (90.0, 1.0));
+    }
+
+    #[test]
+    fn since_last_sample_is_the_time_since_the_capture_last_handed_one_over() {
+        let mut d = open_health(frames(3));
+        d.read().unwrap();
+        std::thread::sleep(Duration::from_millis(30));
+        let a = d.health().since_last_sample.unwrap();
+        assert!(a >= Duration::from_millis(30), "{a:?}");
+        d.read_raw().unwrap();
+        let b = d.health().since_last_sample.unwrap();
+        assert!(b < a, "read_raw hands a sample over too: {b:?} {a:?}");
     }
 
     #[test]
@@ -735,6 +862,11 @@ mod tests {
         let mut d = Device::open_with(cfg(), Box::new(FakeCapture::new(frames, 16, 8))).unwrap();
         let e = d.read().unwrap_err();
         assert!(matches!(&e, SdkError::Device(m) if m.contains("in a row could not be decoded")), "{e:?}");
+        let next = crate::error::STOPPED_NEXT;
+        assert!(
+            matches!(&e, SdkError::Device(m) if m.ends_with(&format!("If it goes on, close the device; {next}"))),
+            "says what to do: {e:?}"
+        );
         assert_eq!(d.dropped_frames(), MAX_UNDECODABLE_IN_A_ROW as u64);
         assert_eq!(d.read().unwrap().index, 0, "the stream goes on after the error");
     }

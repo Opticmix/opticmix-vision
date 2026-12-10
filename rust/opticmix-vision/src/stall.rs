@@ -18,6 +18,7 @@ pub struct StallCheck {
     same: [u32; 2],
     /// Frames whose two eyes were both byte-identical to the frame before.
     repeated: u64,
+    last_same: [bool; 2],
 }
 
 impl StallCheck {
@@ -27,11 +28,13 @@ impl StallCheck {
             prev: None,
             same: [0, 0],
             repeated: 0,
+            last_same: [false, false],
         }
     }
 
     pub fn check(&mut self, left: &GrayImage, right: &GrayImage) -> Result<()> {
         let n = self.n;
+        self.last_same = [false, false];
         if n == 0 {
             return Ok(()); // 꺼짐 — 복사도 하지 않는다
         }
@@ -41,6 +44,7 @@ impl StallCheck {
         };
         // Both eyes first: a frame that ends in a stall error still counts, as in Python.
         let same = [left.data == prev.0, right.data == prev.1];
+        self.last_same = same;
         self.repeated += u64::from(same[0] && same[1]);
         for (i, eye) in ["left", "right"].into_iter().enumerate() {
             self.same[i] = if same[i] { self.same[i] + 1 } else { 0 };
@@ -55,6 +59,16 @@ impl StallCheck {
     /// the check is off (`n == 0`: nothing is compared).
     pub fn repeated(&self) -> Option<u64> {
         (self.n != 0).then_some(self.repeated)
+    }
+
+    #[cfg_attr(not(feature = "capture"), allow(dead_code))]
+    pub(crate) fn last_same(&self) -> [bool; 2] {
+        self.last_same
+    }
+
+    #[cfg_attr(not(feature = "capture"), allow(dead_code))]
+    pub(crate) fn identical_run(&self) -> Option<[u32; 2]> {
+        (self.n != 0).then_some(self.same)
     }
 }
 
@@ -114,6 +128,30 @@ mod tests {
             None,
             "off compares nothing, so it counts nothing"
         );
+    }
+
+    #[test]
+    fn the_last_comparison_and_the_runs_are_kept() {
+        let mut s = StallCheck::new(90);
+        assert_eq!((s.last_same(), s.identical_run()), ([false, false], Some([0, 0])));
+        s.check(&g(1), &g(5)).unwrap();
+        s.check(&g(1), &g(6)).unwrap();
+        assert_eq!((s.last_same(), s.identical_run()), ([true, false], Some([1, 0])));
+        s.check(&g(2), &g(6)).unwrap();
+        assert_eq!((s.last_same(), s.identical_run()), ([false, true], Some([0, 1])));
+        let mut off = StallCheck::new(0);
+        off.check(&g(1), &g(1)).unwrap();
+        off.check(&g(1), &g(1)).unwrap();
+        assert_eq!((off.last_same(), off.identical_run()), ([false, false], None));
+    }
+
+    #[test]
+    fn an_eye_that_repeats_on_the_stall_frame_is_seen_but_its_run_is_not_counted() {
+        let mut s = StallCheck::new(3);
+        s.check(&g(1), &g(5)).unwrap();
+        s.check(&g(1), &g(6)).unwrap();
+        s.check(&g(1), &g(6)).unwrap_err();
+        assert_eq!((s.last_same(), s.identical_run()), ([true, true], Some([2, 0])));
     }
 
     #[test]

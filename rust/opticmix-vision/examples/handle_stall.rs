@@ -29,7 +29,7 @@
 //! read 900 frames, 1 reopen(s)
 //! ```
 //!
-//! Camera: not run with the camera yet. Writes to the camera: none.
+//! Camera: run with the camera once (one unit, Windows 11, published 0.0.12, USB direct): 900 frames, 0 reopens — the reopen path has not met a real stall. Writes to the camera: none.
 
 mod common;
 

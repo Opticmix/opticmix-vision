@@ -1,6 +1,6 @@
 # opticmix-vision API reference
 
-Reference for the public Python API of `opticmix_vision` 0.0.13. It lists every
+Reference for the public Python API of `opticmix_vision` 0.0.14. It lists every
 public name, with its signature as `inspect.signature` reports it. What has been
 run against the camera, and on which platform, is stated in [README.md](README.md)
 and not repeated here.
@@ -10,10 +10,11 @@ Public modules: [`opticmix_vision`](#opticmix_vision) (package),
 [`controls`](#opticmix_visioncontrols), [`led`](#opticmix_visionled),
 [`synthetic`](#opticmix_visionsynthetic), [`recording`](#opticmix_visionrecording),
 [`calibration`](#opticmix_visioncalibration),
-[`calib`](#opticmix_visioncalib), [`presets`](#opticmix_visionpresets), [`doctor`](#opticmix_visiondoctor),
+[`calib`](#opticmix_visioncalib), [`rectify`](#opticmix_visionrectify), [`presets`](#opticmix_visionpresets), [`doctor`](#opticmix_visiondoctor),
 [`viewer`](#opticmix_visionviewer),
 [`explorer`](#opticmix_visionexplorer). Names starting with `_` are private, and so
-are modules not listed here.
+are modules not listed here. `mcap_export` is a command-line tool, described in
+[README.md](README.md).
 
 Conventions:
 
@@ -38,7 +39,7 @@ works. `opticmix_vision.__all__`:
 
 | Name | Defined in |
 |---|---|
-| `__version__` | package — the version string, `"0.0.13"` |
+| `__version__` | package — the version string, `"0.0.14"` |
 | `Device`, `DeviceConfig`, `DeviceError`, `EndOfRecording`, `NegotiatedMode`, `StereoFrame`, `split_stereo`, `LAYOUTS`, `LR_ORDERS`, `Recovery`, `RecoveryEvent`, `RecoveryFailed`, `Health` | [`opticmix_vision.device`](#opticmix_visiondevice) |
 | `LedControl`, `LedControlUnavailable`, `DEFAULT_LED_PROP` | [`opticmix_vision.led`](#opticmix_visionled) |
 | `Controls`, `ControlInfo`, `WriteResult`, `ControlsUnavailable`, `ControlStateError`, `CONTROLS`, `write_counts`, `reset_write_counts` | [`opticmix_vision.controls`](#opticmix_visioncontrols) |
@@ -206,7 +207,7 @@ reopened and what to do.
   index or node it opened. The search lists the devices by name
   (the listing is not tried over and over on a faulty camera yet). When two
   or more Weevia S1 are connected and the config has no `usb_location=`, the reopen
-  does not guess: it opens nothing and counts a `reopen_failed` that says to pass
+  does not pick one: it counts a `reopen_failed` that says to pass
   `usb_location=`. A config with `device=` (an index, or a `/dev/videoN` node on Linux)
   is reopened by that same index or node, which may name another device if cameras were
   plugged in or out in between; the mode check above catches one that comes back in
@@ -648,8 +649,7 @@ A video device: its index in the list it came from (DirectShow, or Media Foundat
 with `backend="msmf"`; each in the order OpenCV's backend of that name uses), its
 name, and where it is plugged in. `usb_location` is the first entry of the USB
 device's `DEVPKEY_Device_LocationPaths` (for one interface of a composite device,
-its parent's), read from the Windows device tree through cfgmgr32 without opening
-the device — for example `PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(4)#USB(2)`, the same
+its parent's), read from the Windows device tree through cfgmgr32 — for example `PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(4)#USB(2)`, the same
 string `python -m opticmix_vision.doctor` prints as `location`. The device is found
 from its DirectShow DevicePath (ffmpeg's "Alternative name") or its Media Foundation
 symbolic link. `None` when the device is not a present USB device (a virtual camera,
@@ -659,8 +659,8 @@ the index is the N of `/dev/videoN`, the name the node's sysfs `name`, and
 (`/sys/class/video4linux/videoN/device` and its parents, the nearest with an
 `idVendor` file), for example `2-1` — the `location` the doctor prints on Linux.
 
-The other four describe the same USB device, read the way the doctor reads them and
-without opening the device; each is `None` when it cannot be read:
+The other four describe the same USB device, read the way the doctor reads them (Windows:
+from the device tree (cfgmgr32) and the USB hub driver); each is `None` when it cannot be read:
 
 - `vid`, `pid`, `bcd_device` (`int`): the USB vendor ID, product ID and device
   revision (`idVendor`, `idProduct`, `bcdDevice`, the last in binary-coded decimal),
@@ -693,8 +693,8 @@ you pass them. Not reported by the camera, so there is no field for
 them: a USB serial number, a firmware version (no verified way to read it) and a
 temperature (no readout is known). Reading the USB IDs and the link speed into
 these fields has been run with the camera in two USB re-insert cycles (one Weevia S1
-unit, Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel;
-not opened); on Linux run without a camera only (made-up sysfs trees).
+unit, Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel);
+on Linux run without a camera only (made-up sysfs trees).
 
 ### `Mode(fourcc: str, width: int, height: int, max_fps: float)`
 
@@ -1144,8 +1144,8 @@ applies from the next request.
 
 ### `write_counts() -> dict[str, int]`
 
-Actual writes made by this process, per group plus `"_total"`. Writes skipped as
-identical are not counted.
+Actual writes made by this process, per group plus `"_total"`, and `"_attempts"`: writes sent to the device,
+failed ones included. Writes skipped as identical are not counted.
 
 ### `reset_write_counts() -> None`
 
@@ -1980,6 +1980,64 @@ python -m opticmix_vision.calib check --pairs-dir captures/20261124-101500 --fil
 
 ---
 
+## `opticmix_vision.rectify`
+
+Rectification: turns both fisheye eyes into flat (pinhole) images in which a point lies on the same row in the
+left and the right image. Preview, run without a camera only (made-up calibrations, generated frames); not run with
+the camera, and no accuracy is claimed. The maps are computed in the compiled extension `opticmix_vision._core`;
+`remap_pair` applies them with OpenCV. An extension built without rectification raises `RuntimeError` saying what
+to install.
+
+```python
+from opticmix_vision.rectify import remap_pair, stereo_rectify_maps
+
+maps = stereo_rectify_maps(None)                 # once: the installed calibration file
+left, right = remap_pair(frame.left, frame.right, maps)   # every frame
+```
+
+### `DEFAULT_RECTIFIED_HFOV_DEG`
+
+90.0 — the default horizontal field of view of the rectified images, in degrees. A design choice, not a property
+of the camera.
+
+### `RectifyMaps(left: tuple[np.ndarray, np.ndarray], right: tuple[np.ndarray, np.ndarray], R1: np.ndarray, R2: np.ndarray, P1: np.ndarray, P2: np.ndarray, Q: np.ndarray, size: tuple[int, int], source_size: tuple[int, int] | None = None)`
+
+The maps of each eye for `cv2.remap`, and `R1`, `R2`, `P1`, `P2` (3x4), `Q` (4x4) in the form of OpenCV's
+`stereoRectify` (`Q` for `cv2.reprojectImageTo3D`). `size` is the (width, height) of the rectified images,
+`source_size` the eye size of the calibration (frozen dataclass).
+
+#### `RectifyMaps.rectified_focal_px`
+
+The focal length of the rectified images, in pixels (`P1[0, 0]`).
+
+#### `RectifyMaps.baseline_from_P2_mm`
+
+The baseline in mm, from `P2[0, 3] = Tx * f`; equals the length of the calibration's `t`.
+
+### `stereo_rectify_maps(calib: StereoCalibration | str | Path | None, *, rectified_hfov_deg: float = 90.0, new_size: tuple[int, int] | None = None, map_type: int | None = None) -> RectifyMaps`
+
+The maps for both eyes. `calib` is a `StereoCalibration`, the path of a calibration file, or `None` for the
+installed file (`calib.resolve()`, with its messages). `rectified_hfov_deg` (above 0, below 180) is the horizontal
+field of view of the rectified images: smaller keeps more detail in the middle, larger more of the edges; what lies
+outside it is cut off. `new_size` is their (width, height), the eye size by default. `map_type` is
+`cv2.CV_32FC1` (default) or `cv2.CV_16SC2`. Raises `ValueError` when the eyes differ in size or the baseline is
+not horizontal, `FileNotFoundError` for a path that is not a file.
+
+### `remap_pair(left: np.ndarray, right: np.ndarray, maps: RectifyMaps, *, interpolation: int | None = None) -> tuple[np.ndarray, np.ndarray]`
+
+Applies the maps (`cv2.remap`, `cv2.INTER_LINEAR` by default). Raises `ValueError` naming the mode to open when an
+eye is not the calibration's eye size.
+
+### `undistort_maps(intr: CameraIntrinsics, *, rectified_hfov_deg: float = 90.0, new_size: tuple[int, int] | None = None, R: np.ndarray | None = None, map_type: int | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]`
+
+One eye: `(map1, map2, P)`, `P` the 3x3 pinhole matrix of the output; `R` an optional rotation (default none).
+
+### `pinhole_matrix(size: tuple[int, int], hfov_deg: float) -> np.ndarray`
+
+The 3x3 pinhole matrix with `f = (width / 2) / tan(hfov / 2)` and the principal point at the image centre.
+
+---
+
 ## `opticmix_vision.presets`
 
 Control presets: every readable control saved to a JSON file, and loaded back with
@@ -2125,7 +2183,7 @@ positional arguments:
 
 | Command | Opens the camera | Does |
 |---|---|---|
-| `list [--model MODEL] [--all]` | no | prints `store_dir()`, the built-in `defaults` and each preset's name, model, time and note. By default only the presets of the connected model, when a Weevia S1 is in the device list (DirectShow list or sysfs, read without opening the camera); otherwise every preset. `--model` picks a model, `--all` shows every preset |
+| `list [--model MODEL] [--all]` | reads no frames | prints `store_dir()`, the built-in `defaults` and each preset's name, model, time and note. By default only the presets of the connected model, when a Weevia S1 is in the device list (DirectShow list or sysfs); otherwise every preset. `--model` picks a model, `--all` shows every preset |
 | `show NAME\|FILE` | no | prints a preset's header and values |
 | `save NAME [--note TEXT] [--overwrite] [--usb-location LOCATION]` | yes, reads only | `save_preset(preset_path(NAME))`; refuses an existing name without `--overwrite` |
 | `load NAME\|FILE\|defaults [--dry-run] [--force] [--include-mono] [--usb-location LOCATION]` | yes | `--dry-run` prints `plan_preset()` (or `plan_reset()`) and writes nothing; otherwise `load_preset()` (or `reset_to_defaults()`) and prints each result with `kept`, what was not written and why, then this process's write count |
@@ -2147,8 +2205,9 @@ python -m opticmix_vision.presets load bench
 
 ## `opticmix_vision.doctor`
 
-One command that prints what to paste into a bug report. Without `--open` it does
-not open the camera: the USB details come from the operating system's device list
+One command that prints what to paste into a bug report. Without `--open` it lists
+devices and reads no frames; on Windows with ffmpeg on PATH the DirectShow list is
+read through ffmpeg. The USB details come from the operating system's device list
 (Windows: the device tree through cfgmgr32; Linux: sysfs). On Windows the link
 speed is asked of the USB hub driver the camera is plugged into, as Microsoft's
 USBView does; when that fails it is `unknown`.
@@ -2245,7 +2304,7 @@ that USB location (with `--backend`, in that backend's list) and reads that came
 or `--synthetic`. The report's Camera section then begins with that USB location and the device opened (`camera.usb_location` and `camera.device` in the JSON) and a line saying that the modes the camera advertises are not listed (ffmpeg asks by name). A USB location is not a serial number: it names the port the camera is plugged into, and it changes when the camera is plugged into another port. Run without a camera only (made-up device lists); not run with a camera, and not run with two cameras.
 
 The explorer's top bar shows the same USB line for the Weevia S1 (VID:PID, USB
-device revision, link speed, no serial), read without opening the camera.
+device revision, link speed, no serial), from the operating system's device list.
 
 `doctor --open` (its report includes everything the doctor prints without `--open`): verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. On Linux: verified on 2026-12-02, on one setup only (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel, two USB re-insert cycles): 265 and 260 frames in 3 s, neither eye repeating the previous image, control writes by the SDK 0 before and after. `--open --backend msmf` has been run with the camera once (one PC, one camera, 2026-11-25, OpenCV 4.13.0: the repeated-images finding said 276 of 904); `--json` without `--open` has been run with the camera on one PC: on 2026-11-24 (one camera, the 0.0.5 wheel) it gave the same report as JSON, with `"synthetic": false`, the Weevia S1 in the Media Foundation list and no findings; on 2026-11-25 in two more runs (one camera, not known to be the unit of 2026-11-24), exit code 0. The other `--backend` values: run without a camera only
 (generated frames, and fake device lists on Windows and Linux).
@@ -2352,7 +2411,7 @@ preset's values win. Does not wait for the writes. Inside `run_viewer`, a load m
 while recording goes into the recording's JSON when it is requested
 (`Recorder.note_control`, like the keys): `{"name": "preset", "value": "<file name>",
 "status": "loaded"}`, then each control queued with its status at the request (for
-example `"pending"`).
+example `"pending"`, or `"skipped_same"` when the control already had that value about when it was queued).
 
 #### `ViewerState.show_calibration(dev: Any) -> None`
 
@@ -2546,6 +2605,7 @@ Runs the window with the arguments below. Returns the exit code.
 
 ```
 usage: opticmix-explorer [-h] [--synthetic] [--usb-location LOCATION]
+                         [--frames N] [--read-only] [--seconds S]
 
 options:
   -h, --help            show this help message and exit
@@ -2562,7 +2622,51 @@ options:
                         another port. This option: run without a camera only
                         (made-up device lists); not run with a camera, and not
                         run with two cameras
+  --frames N            close the window after this many frames have been read
+                        and exit with code 0 (2 if the stream fails, no camera
+                        is found, or the window is closed before N frames);
+                        prints the summary line either way. Run without a
+                        camera only
+  --read-only           write no camera control: the Settings window shows
+                        every control but writes nothing (always on on Linux);
+                        the summary line counts the control writes sent,
+                        failed ones included, and a count other than 0 exits
+                        with code 2. Run without a camera only
+  --seconds S           close the window after this many seconds and exit with
+                        code 2, last_error: time limit, even if reading frames
+                        hangs (default: no limit; 120 with --frames). Run
+                        without a camera only
 ```
+
+When the window closes (by `--frames`, by `--seconds` or by hand) the explorer prints one summary line, in the
+viewer's form: `[explorer] frames N saved S fps F elapsed T s writes W` — frames read by the capture thread, snapshots
+saved, the measured frame rate, seconds since start and the camera control writes this process sent since start,
+failed ones included (`controls.write_counts()["_attempts"]`; with `--synthetic`, the simulated controls' writes); `?`
+when they cannot be counted — then ` repeated R` when the source counts frames whose two eyes both repeated the
+previous image (`Device.repeated_frames`), ` read-only`, and ` last_error: ...` when the stream failed, no camera was
+found, or a limit below ended the run. `writes` counts only the control writes the SDK sends; it does not include the
+format negotiation when the stream opens, or the writes the Linux kernel driver sends when it opens the camera.
+
+`--frames N`: the capture thread stops after N frames, the window closes itself and the exit code is 0; if the stream
+fails or no camera is found first, the window closes with exit code 2 and the error at the end of the summary line; if
+the window is closed before N frames, the exit code is 2 and the summary line ends in
+` last_error: closed before N frames`. N below 1 is a command-line error. Run without a camera only (`--synthetic`);
+not run with a camera.
+
+`--seconds S`: the window closes after S seconds, from a timer on the window's side, so also while reading a frame
+hangs; the exit code is 2 and the summary line ends in ` last_error: time limit`. Without `--seconds` there is no time
+limit, except with `--frames`, where it is 120 seconds; given, S applies either way. S must be a number above 0. Run without a camera only (`--synthetic`); not run with a camera.
+
+`--read-only`: the Settings window opens with every control shown and disabled, Reset to defaults… and Load preset…
+disabled (Save preset… reads only), and a banner line `Read-only (--read-only): camera controls are shown, not
+written`; a write that still reaches it is refused before any control call, and the row (or the preset line) says
+`read-only: not written`. The top bar shows READ-ONLY next to LIVE or IDLE (not while it shows ERROR), the console
+says so at start, and the summary line has ` read-only` after `writes 0` (after ` repeated R` when that is there); if
+`writes` is not 0 (or is `?`), the exit code is 2 and the summary line ends in ` last_error: read-only but writes W`. Always on on Linux. Run without a camera only (`--synthetic`); not run with a
+camera.
+
+An unknown or abbreviated option is a command-line error (exit code 2) before any window opens or any camera is
+listed or opened.
 
 `--usb-location`: the device list holds only the Weevia S1 that `DeviceConfig.weevia_s1(usb_location=...)` finds there (the refresh button looks again; nothing there: the message says what is where), it is found again by that USB location at every open (not there: it is not opened, and the window shows the error), the USB line above it (VID:PID, revision, link speed) is that camera's, and the Settings window reads and writes that camera's controls (on Linux, reads them only). No Weevia S1 at that location, or an empty one: exit code 2 before the window opens; not with `--synthetic`. A USB location is not a serial number: it names the port the camera is plugged into, and it changes when the camera is plugged into another port. Run without a camera only (made-up device lists); not run with a camera, and not run with two cameras.
 

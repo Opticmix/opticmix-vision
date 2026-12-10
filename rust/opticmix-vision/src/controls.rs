@@ -340,6 +340,9 @@ fn execute(sh: &Shared, backend: &mut dyn Backend, pend: Pending) {
         Status::SkippedSame
     } else {
         let now = guard::now_s();
+        if sh.guard {
+            guard::record_attempt();
+        }
         let value = if pend.auto == Some(true) {
             None
         } else {
@@ -1715,6 +1718,7 @@ mod write_tests {
             Some("OSError: simulated driver rejected gain")
         );
         assert_eq!(guard::write_counts()["_total"], 0);
+        assert_eq!(guard::write_counts()["_attempts"], 1);
         c.close();
     }
 

@@ -1,17 +1,18 @@
 """Diagnostics to paste into a bug report: one command, one block of text.
 
-    python -m opticmix_vision.doctor                    # does not open the camera
+    python -m opticmix_vision.doctor                    # lists devices, reads no frames
     python -m opticmix_vision.doctor --open             # also opens it: mode, 3 s of frames, the controls (read only)
     python -m opticmix_vision.doctor --json             # the same report as JSON
     python -m opticmix_vision.doctor --output r.json    # written as UTF-8 (`>` in PowerShell 5.1 writes UTF-16)
     python -m opticmix_vision.doctor --synthetic --open # no hardware at all: generated frames, simulated controls
     python -m opticmix_vision.doctor --open --usb-location "PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(1)"   # one of two
 
-Without --open the camera is not opened. The USB details come from the operating system's device list
+Without --open it lists devices and reads no frames; on Windows with ffmpeg on PATH the DirectShow list is read
+through ffmpeg. The USB details come from the operating system's device list
 (Windows: the device tree through cfgmgr32; Linux: sysfs). On Windows the link speed is asked of the USB hub
 driver the camera is plugged into, as Microsoft's USBView does. On Windows the video devices are printed as
 DirectShow lists them and as Media Foundation lists them (OpenCV's CAP_DSHOW and CAP_MSMF indexes); the two lists
-can be in a different order, and when the Weevia S1's index differs a line says so. Listing opens no device. For a
+can be in a different order, and when the Weevia S1's index differs a line says so. For a
 USB device the DirectShow list has (the same USB location), VID:PID, bcdDevice and the link speed printed are its
 `devices.DeviceInfo` fields (`vid`, `pid`, `bcd_device`, `link_speed`), so the report and `devices.list_devices()`
 show one value; a field DeviceInfo could not read, and a device the list does not have (no extension, not started),
@@ -680,7 +681,7 @@ class _Keep(logging.Handler):
 
 
 def _usb_summary(synthetic: bool = False, usb_location: str | None = None) -> str:
-    """One line for a status bar, without opening the camera: VID:PID · REV · link speed · no serial. With
+    """One line for a status bar: VID:PID · REV · link speed · no serial. With
     `usb_location`, that of the Weevia S1 at that USB location (the explorer's --usb-location), else the first."""
     if synthetic:
         return "synthetic · no serial"
@@ -734,7 +735,7 @@ def format_text(report: dict[str, Any]) -> str:
         L.append("  (none)")
     m = v.get("media_foundation")
     if m is not None:
-        L.append('Media Foundation (backend="msmf"; listed, not opened):')
+        L.append('Media Foundation (backend="msmf"; listed, not activated):')
         L += [f"  error: {m['error']}"] if m["error"] else \
             [f"  {d['index']}  {d['name']}" for d in m["devices"]] or ["  (none)"]
     w = r["weevia_s1"]
@@ -742,7 +743,7 @@ def format_text(report: dict[str, Any]) -> str:
     if m is not None and m["note"]:
         L.append(m["note"])
     u = r["usb"]
-    L.append(f"== USB ({u['source']}; the camera is not opened) ==")
+    L.append(f"== USB ({u['source']}{'; link speed from the USB hub driver' if u['source'] == 'device tree (cfgmgr32)' else ''}) ==")
     if u["error"]:
         L.append(f"error: {u['error']}")
     for d in u["devices"]:
@@ -768,7 +769,7 @@ def format_text(report: dict[str, Any]) -> str:
     cam = r["camera"]
     L.append("== Camera ==")
     if cam is None:
-        L.append("not opened (add --open to measure the mode, the frame rate and read the controls)")
+        L.append("not measured (add --open to open the camera, measure the mode and the frame rate and read the controls)")
         return "\n".join(L + _log_lines(r)) + "\n"
     if cam.get("usb_location"):
         L.append(f"USB location:    {cam['usb_location']} (--usb-location; opened as device {cam['device']})")
@@ -825,9 +826,9 @@ def _log_lines(r: dict[str, Any]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m opticmix_vision.doctor",
-                                 description="Print what to paste into a bug report. Does not open the camera "
-                                             "unless --open is given.")
+    ap = argparse.ArgumentParser(prog="python -m opticmix_vision.doctor", allow_abbrev=False,
+                                 description="Print what to paste into a bug report. Reads no frames unless "
+                                             "--open is given.")
     ap.add_argument("--open", action="store_true", help="open the camera: mode, frame rate, stalls, controls (read only)")
     ap.add_argument("--synthetic", action="store_true", help="read no hardware: generated frames, simulated controls")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")

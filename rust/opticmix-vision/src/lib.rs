@@ -54,6 +54,8 @@ pub mod devices;
 pub mod dshow;
 pub mod error;
 pub mod guard;
+#[cfg(feature = "capture")]
+pub mod health;
 pub mod led;
 pub mod presets;
 #[cfg(feature = "capture")]
@@ -77,6 +79,8 @@ pub use convert::UserValue;
 #[cfg(feature = "capture")]
 pub use device::{host_now_ns, Device, StereoFrame, DEFAULT_READ_TIMEOUT, MAX_UNDECODABLE_IN_A_ROW};
 pub use error::{Result, SdkError};
+#[cfg(feature = "capture")]
+pub use health::Health;
 pub use led::LedControl;
 #[cfg(feature = "capture")]
 pub use recording::{capture_info, write_capture_info, Playback, PlaybackStatus, Recorder};

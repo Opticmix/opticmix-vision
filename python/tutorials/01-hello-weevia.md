@@ -183,9 +183,9 @@ with cam:
 ## If it does not work
 
 First run `python -m opticmix_vision.doctor`: it prints the OS, Python and SDK versions, the video devices,
-the camera's USB details and the installed calibration, without opening the camera — paste its output into
+the camera's USB details and the installed calibration — paste its output into
 an issue. On Windows it prints both device lists, DirectShow's and Media Foundation's, and a line when the
-Weevia S1's index differs between them. `python -m opticmix_vision.doctor --open` also opens the camera and adds the mode, frame timing and
+Weevia S1's index differs between them. `python -m opticmix_vision.doctor --open` also opens the camera and reads 3 s of frames; it adds the mode, frame timing and
 every control's value, read only. `doctor --open` (its report includes everything the doctor prints without `--open`): verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. On Linux: verified on 2026-12-02, on one setup only (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel, two USB re-insert cycles): 265 and 260 frames in 3 s, neither eye repeating the previous image, control writes by the SDK 0 before and after.
 
 See [When something goes wrong](../README.md#when-something-goes-wrong) in the package README, in

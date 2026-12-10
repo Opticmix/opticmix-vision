@@ -11,14 +11,14 @@ FROM ros:humble-ros-base
 COPY weevia_ros /ws/src/weevia_ros
 RUN echo 'APT::Install-Recommends "0";' > /etc/apt/apt.conf.d/99-no-recommends \
  && apt-get update \
- && apt-get install -y python3-pip \
+ && apt-get install -y python3-pip ros-$ROS_DISTRO-rosbag2-storage-mcap \
  && rosdep update --rosdistro "$ROS_DISTRO" \
  && rosdep install -y --from-paths /ws/src --ignore-src \
  && rm -rf /var/lib/apt/lists/*
 
 # The SDK from PyPI without its pip dependencies, so that ROS keeps apt's numpy and OpenCV.
 # (pip on Ubuntu 22.04 has no --break-system-packages and does not need it.)
-ARG OPTICMIX_VISION_VERSION=0.0.12
+ARG OPTICMIX_VISION_VERSION=0.0.13
 RUN pip3 install --no-cache-dir --no-deps "opticmix-vision==${OPTICMIX_VISION_VERSION}"
 
 WORKDIR /ws

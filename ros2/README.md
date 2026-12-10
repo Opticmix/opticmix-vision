@@ -10,15 +10,32 @@ The driver opens the camera through the `opticmix_vision` Python SDK. It does no
 
 ## What it publishes
 
-Default namespace `weevia` (launch argument `namespace`).
+Default namespace `weevia` (launch argument `namespace`) and frame names starting with `weevia` (launch argument
+`camera_name`: `<camera_name>_link`, `<camera_name>_left_optical_frame`, `<camera_name>_right_optical_frame`).
 
 | Topic | Type | Notes |
 |---|---|---|
 | `/weevia/sbs/image_raw` | `sensor_msgs/Image` | camera frame, both eyes side by side, `mono8` 1600×800 |
 | `/weevia/left/image_raw`, `/weevia/right/image_raw` | `sensor_msgs/Image` | one eye each, `mono8` 800×800 |
 | `/weevia/left/camera_info`, `/weevia/right/camera_info` | `sensor_msgs/CameraInfo` | from your calibration files; without them uncalibrated (image size only, K, R, P all zero, D empty) |
-| `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | `eye stall` status from `sbs_splitter`: per-eye state, mean brightness, frame rate |
-| `/tf_static` | `tf2_msgs/TFMessage` | `weevia_link` → `weevia_left_optical_frame`; `weevia_link` → `weevia_right_optical_frame` only when `baseline_m` is given |
+| `/weevia/left/image_raw/compressed`, `/weevia/right/image_raw/compressed` | `sensor_msgs/CompressedImage` | only with `compressed:=true` (`image_transport` `republish`, JPEG) |
+| `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | `eye stall` status from `sbs_splitter`: per-eye state, mean brightness, frame rate; `device` status from `weevia_driver`: frame rate and frame count |
+| `/tf_static` | `tf2_msgs/TFMessage` | `weevia_link` → `weevia_left_optical_frame`; `weevia_link` → `weevia_right_optical_frame` when `baseline_m` or the calibration files are given |
+| `/weevia/robot_description` | `std_msgs/String` | only with `use_urdf:=true` |
+
+The transforms come from two `static_transform_publisher` nodes inside the namespace (`/weevia/tf_left`,
+`/weevia/tf_right`), or with `use_urdf:=true` from `robot_state_publisher` (`/weevia/robot_state_publisher`) and the
+model `urdf/weevia_s1.urdf.xacro` (xacro arguments `camera_name`, `baseline_m`; frames only, no visual or collision
+geometry). Both give the same transforms.
+
+Services: `/weevia/left/set_camera_info`, `/weevia/right/set_camera_info` (`sensor_msgs/SetCameraInfo`, see Making
+calibration files); `/weevia/weevia_driver/get_device_info` (`std_srvs/Trigger`): the message names the
+`opticmix_vision` version, `/dev/videoN` and its device name, the negotiated mode (size, format, fps, capture backend)
+and the measured frame rate; `success` is false until the stream is open. No service changes camera settings.
+
+The publishers of `sbs/image_raw` and of the left and right `image_raw` and `camera_info` accept QoS overrides by
+parameter (`qos_overrides.<topic>.publisher.<policy>`, for example
+`-p qos_overrides./weevia/sbs/image_raw.publisher.reliability:=best_effort`).
 
 With both calibration files, also:
 
@@ -35,12 +52,15 @@ y left, z up, with its origin at the left eye.
 ## Requirements
 
 - Linux on x86_64.
-- ROS 2 with `image_proc`, `stereo_image_proc`, `diagnostic_updater`, `tf2_ros`, `python3-opencv`, `python3-yaml`
-  and colcon, for example:
+- ROS 2 with `image_proc`, `stereo_image_proc`, `image_transport`, `compressed_image_transport`,
+  `diagnostic_updater`, `std_srvs`, `tf2_ros`, `robot_state_publisher`, `xacro`, `python3-opencv`, `python3-yaml` and
+  colcon, for example:
 
   ```bash
   sudo apt install ros-$ROS_DISTRO-image-proc ros-$ROS_DISTRO-stereo-image-proc \
-    ros-$ROS_DISTRO-diagnostic-updater ros-$ROS_DISTRO-tf2-ros \
+    ros-$ROS_DISTRO-image-transport ros-$ROS_DISTRO-compressed-image-transport \
+    ros-$ROS_DISTRO-diagnostic-updater ros-$ROS_DISTRO-std-srvs ros-$ROS_DISTRO-tf2-ros \
+    ros-$ROS_DISTRO-robot-state-publisher ros-$ROS_DISTRO-xacro \
     python3-opencv python3-yaml python3-pip python3-colcon-common-extensions
   ```
 
@@ -58,7 +78,7 @@ y left, z up, with its origin at the left eye.
   `--break-system-packages` is needed on Ubuntu 24.04 and newer, where pip refuses to write into the system
   Python otherwise. This is how our Jazzy run installed it (in a container, as root).
   On Ubuntu 22.04 (ROS 2 Humble) pip does not know that option: leave it out. Humble's `numpy` (1.21) is
-  older than the wheel's `numpy>=1.24` requirement (the SDK's tests of 0.0.10 and of 0.0.12 passed with it without
+  older than the wheel's `numpy>=1.24` requirement (the SDK's tests of 0.0.10, 0.0.12 and 0.0.13 passed with it without
   the camera, see Docker); Humble has not been run with the camera.
 
   On Linux the SDK supports capture, and reading the numeric controls' ranges and defaults, on one verified setup
@@ -98,14 +118,15 @@ colcon test
 colcon test-result --verbose
 ```
 
-The last line should read `Summary: 28 tests, 0 errors, 0 failures, 0 skipped`.
+The last line should read `Summary: 66 tests, 0 errors, 0 failures, 0 skipped`.
 
 ## Docker
 
 `docker/Dockerfile.jazzy` (ROS 2 Jazzy, Ubuntu 24.04) and `docker/Dockerfile.humble` (ROS 2 Humble, Ubuntu 22.04)
 build this package on Docker's official `ros` images (`ros:<distro>-ros-base`), with the dependencies listed in
-`package.xml` (rosdep), and install `opticmix-vision` 0.0.12 from PyPI without its pip dependencies, so that ROS keeps
-the numpy and OpenCV from apt. apt's OpenCV (4.6.0 on Jazzy, 4.5.4 on Humble) is older than the wheel's
+`package.xml` (rosdep), and install `opticmix-vision` 0.0.13 from PyPI without its pip dependencies, so that ROS keeps
+the numpy and OpenCV from apt. The Humble image also installs `ros-humble-rosbag2-storage-mcap`, MCAP storage for
+`ros2 bag` (the Jazzy image has it without that). apt's OpenCV (4.6.0 on Jazzy, 4.5.4 on Humble) is older than the wheel's
 `opencv-python>=4.14`; FFV1 recording with OpenCV before 4.14 can fail (see the SDK changelog). Build from this folder
 (`ros2/`):
 
@@ -156,9 +177,30 @@ OpenCV, and the SDK's own tests of the v0.0.12 tag passed against the installed 
 was busy with other jobs, so those rates are not compared with the table above (replay does not use
 `opticmix_vision`).
 
-Not run with the camera: these two images (with SDK 0.0.10 or with 0.0.12), renaming the device
+With SDK 0.0.13 (2026-12-09, the same host and Docker, no device passed in, tests run with `--network none`), both
+images built, in each `colcon test` printed `Summary: 66 tests, 0 errors, 0 failures, 0 skipped`,
+`import opticmix_vision` worked with the same apt numpy and OpenCV, and the SDK's own tests of the v0.0.13 tag passed
+against the installed wheel (1040 passed in each; Jazzy: 15 skipped, 2 deselected; Humble: 16 skipped). Replaying
+generated frames (`fps:=90.0`) with `--ipc=host`, `ros2 topic hz` in the same container counted the left image at
+90.0 messages/s in both (one run each, about 15 s; not the C++ subscriber of the table above).
+
+Not run with the camera: these two images (with SDK 0.0.10, 0.0.12 or 0.0.13), renaming the device
 (`/dev/videoN:/dev/video0`), running as a user other than root. (The 2026-11-22 Jazzy camera runs used another image,
-as root, with `--device /dev/video0`.) SDK 0.0.12 has not been opened with the camera on Linux.
+as root, with `--device /dev/video0`.) SDK 0.0.12 and 0.0.13 have not been opened with the camera on Linux.
+
+`docker/check_replay.sh` checks recording and playback without the camera, inside either image: it replays 30
+generated frames at 30 fps, records `/weevia/left/image_raw` with `ros2 bag record -s mcap` for 6 s, stops the
+launch, plays the bag with `ros2 bag play`, and counts the messages a subscriber receives. It exits with 0 only when
+that count equals the bag's count for the topic. From this folder:
+
+```bash
+docker run --rm --network none --ipc=host -v "$PWD/docker:/check:ro" weevia-ros:humble bash /check/check_replay.sh
+```
+
+On 2026-12-07 (WSL 2 Ubuntu 24.04 host, Docker 29.1.3, no device passed in, one run per image) it printed
+`storage: mcap, messages in bag: 168, received from ros2 bag play: 168` in the Humble image and
+`storage: mcap, messages in bag: 163, received from ros2 bag play: 163` in the Jazzy image.
+In the Humble image the counts differed once in the first 6 runs (169 in the bag, 155 received) and did not differ in the 29 runs after that; the cause is not known.
 
 ## Run without calibration
 
@@ -172,19 +214,23 @@ processing is started.
 Check that frames arrive with `ros2 topic hz /weevia/left/image_raw` in a second terminal (after
 `source install/setup.bash`).
 
-If the driver cannot open the camera, or its stream stops, it logs `weevia_driver: cannot stream (...)` and stops.
-The rest of that line says which: `opticmix_vision` is not installed in the Python ROS uses (see Requirements); no
-frame came (check that the camera shows up as `/dev/videoN` and see Linux permissions); or the stream stopped after
-some frames (try re-inserting the USB cable, then launch again).
+If the driver cannot open the camera, or its stream stops, it logs `weevia_driver: cannot stream (...)`, publishes
+the same line once as an ERROR `device` status on `/diagnostics`, and stops. The rest of that line says which:
+`opticmix_vision` is not installed in the Python ROS uses (see Requirements); no frame came (check that the camera
+shows up as `/dev/videoN` and see Linux permissions); or the stream stopped after some frames (try re-inserting the
+USB cable, then launch again).
 
 | Argument | Default | Meaning |
 |---|---|---|
 | `device` | `0` | V4L2 camera index N (`/dev/videoN`) |
 | `backend` | `v4l2` | capture backend passed to `opticmix_vision` |
 | `namespace` | `weevia` | namespace for the nodes and topics |
+| `camera_name` | `weevia` | prefix of the frame names (`<camera_name>_link`, ...); ASCII letters, digits and `_` only, with at least one letter or digit — a name such as `weevia-1` stops the launch at start |
+| `compressed` | `false` | `true` also publishes `left/image_raw/compressed` and `right/image_raw/compressed` |
+| `use_urdf` | `false` | `true` publishes the transforms with `robot_state_publisher` from the bundled model, in place of the two `static_transform_publisher` nodes |
 | `use_shm_profile` | `true` | use the bundled Fast DDS shared-memory profile (see Known issues) |
 | `left_camera_info`, `right_camera_info` | empty | calibration files — both or neither |
-| `baseline_m` | empty | distance between the eyes in metres; empty = no right-eye transform |
+| `baseline_m` | empty | distance between the eyes in metres; empty = taken from the right calibration file, or no right-eye transform without calibration files |
 
 Without a camera, `ros2 launch weevia_ros replay.launch.py folder:=<directory>` plays a folder of
 side-by-side mono PNG frames (1600×800) in place of the camera. It takes the same calibration arguments,
@@ -202,8 +248,10 @@ ros2 launch weevia_ros camera.launch.py \
 - The two files are `camera_calibration_parsers` YAML (`image_width`, `image_height`, `camera_name`,
   `camera_matrix`, `distortion_model`, `distortion_coefficients`, `rectification_matrix`,
   `projection_matrix`), one per eye, from a stereo calibration of your camera.
-- `baseline_m` is the baseline of that calibration: `-P[3] / P[0]` of the right file's `projection_matrix`
-  (ROS stores `Tx = -fx' * B` there).
+- Both files must be for 800×800 images (one eye); a file for another size stops the launch at start.
+- `baseline_m` can be left out: the launch then takes the baseline of that calibration, `-P[3] / P[0]` of the right
+  file's `projection_matrix` (ROS stores `Tx = -fx' * B` there), for the right-eye transform. If you give `baseline_m`
+  as well and it differs from that value by more than 1 %, the launch stops at start and says so.
 - Give both files or neither. With only one, `sbs_splitter` stops at start with a `ValueError`.
 
 ## Making calibration files
@@ -211,10 +259,13 @@ ros2 launch weevia_ros camera.launch.py \
 The standard ROS `camera_calibration` package (`cameracalibrator`) calibrates a stereo pair from a
 checkerboard. Run it in stereo mode with its left and right image inputs remapped to
 `/weevia/left/image_raw` and `/weevia/right/image_raw`; see that package's documentation for the arguments
-and lens-model options. These nodes do not provide the `set_camera_info` service, so save the result
-instead of committing it; the saved archive contains a YAML file per eye.
+and lens-model options. Either save the result (the saved archive contains a YAML file per eye), or commit it:
+`sbs_splitter` provides `left/set_camera_info` and `right/set_camera_info`, which write the eye's YAML file (the file
+given in `left_camera_info` / `right_camera_info`, or `~/.ros/camera_info/<camera_name>_<eye>.yaml` without one) and
+publish it as `camera_info` from then on. Pass the files at the next launch: the right-eye transform and the stereo
+processing follow the files only from that launch.
 
-**Not tested with Weevia.**
+**Not tested with Weevia.** The services were called only by a test client, not by `cameracalibrator`.
 
 ## Stopping
 
@@ -250,10 +301,20 @@ kill -INT -- -$LAUNCH_PID
   export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix weevia_ros)/share/weevia_ros/config/fastdds_shm.xml
   ```
 
-- **Stereo container preload.** `stereo.launch.py` preloads (`LD_PRELOAD`) the TBB library that OpenCV uses
-  into the component container, found with `ldd`. Without it the container often crashes (exit code -11)
-  when it is stopped. On Humble the stereo replay still logged one exit -11 when stopped (2026-12-05 with SDK 0.0.10,
-  2026-12-06 with 0.0.12); the launch's other processes finished cleanly.
+- **Stereo container preload.** `stereo.launch.py` preloads (`LD_PRELOAD`) into the component container the two
+  component libraries it loads (`librectify.so`, `libstereo_image_proc.so`) and the TBB library that OpenCV uses,
+  found with `ldd`. Without the TBB preload the container often crashes (exit code -11) when it is stopped. With the
+  TBB preload alone, the Humble stereo replay still logged exit -11 when stopped (2026-12-05 with SDK 0.0.10,
+  2026-12-06 with 0.0.12, and 3 of 3 stops on 2026-12-07). With the component libraries also preloaded, the container
+  finished cleanly in 9 of 9 stops on Humble and 6 of 6 on Jazzy (2026-12-07, generated frames, no camera). Cause not
+  established.
+- **`compressed:=true` preload.** The launch also preloads `libcompressed_image_transport.so` into the two
+  `republish` processes. Without it, on Humble, `republish` was seen to end with a segmentation
+  fault when stopped (2026-12-07, generated frames, no camera); with it, all processes finished cleanly in 3 of 3 stops of the stereo replay with
+  `compressed:=true` on Humble and 3 of 3 on Jazzy (generated frames, no camera).
+- **Jazzy: `class_loader` warnings when stopping with `compressed:=true`.** On Jazzy, stopping the launch with
+  `compressed:=true` was seen to print `class_loader.ClassLoader: SEVERE WARNING!!! Attempting to unload library while
+  objects created by this loader exist in the heap!` (2026-12-07, generated frames, no camera).
 
 ## Tested configurations
 
@@ -280,5 +341,8 @@ first message; whether every recorded message plays back was not checked). The R
 | Stopping | SIGINT to the launch's process group, 5 times (Lyrical 3, Jazzy 2) | no process left running |
 | Reopening | stream opened and closed 20 times, 3 s each | neither eye stopped in these 20 (2026-11-22); the stop has since been seen on Linux through the SDK (2026-12-05) — see Known issues |
 
-Not run with the camera: running without calibration files, ROS 2 Humble, Ubuntu 22.04 or 24.04 as the host, camera controls on Linux, depth and
+Not run with the camera: the additions of 2026-12-07
+(`camera_name`, the right-eye transform taken from the calibration file, `compressed:=true`, `set_camera_info`, the
+`device` status, `use_urdf`, `get_device_info`; checked without the camera, the `device` status with a stand-in for `opticmix_vision`), running
+without calibration files, ROS 2 Humble, Ubuntu 22.04 or 24.04 as the host, camera controls on Linux, depth and
 point-cloud accuracy, more than one camera, long runs. SIGTERM was checked only on replayed generated frames.

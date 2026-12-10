@@ -16,7 +16,7 @@ pip install opticmix-vision
 
 On Windows x64 this installs a wheel — one abi3 wheel for Python 3.10 and newer;
 installed and tested on 3.10, 3.12 and 3.14 (no camera). The same file is
-attached to the GitHub release [v0.0.13](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.13).
+attached to the GitHub release [v0.0.14](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.14).
 On Windows, verified on Windows 11 only. On Linux x86_64 it installs a
 manylinux wheel — capture and reading the numeric controls' ranges and defaults supported on one verified setup (the published 0.0.9 wheel and crate), control writes not supported; see Linux below.
 On Linux ARM64 (aarch64) it installs a `manylinux2014_aarch64` wheel (glibc 2.17 or newer), new in 0.0.13: installed and tested without a camera in emulated containers only (QEMU, Ubuntu 22.04 and 24.04); not run on an ARM computer (e.g. Jetson), and not run with the camera.
@@ -160,6 +160,32 @@ Not verified on Linux:
 - the viewer, the explorer and the other examples — `measure_fps.py` and `open_by_usb_location.py` have been run once with one camera (2026-11-25) (`list_controls.py`: see the paragraph above);
 - a second unit, other distributions or kernels, a USB hub, ARM (e.g. Jetson), and more than one camera.
 
+#### Docker
+
+**Preview, not run with the camera.**
+[`docker/Dockerfile`](https://github.com/Opticmix/opticmix-vision/blob/main/docker/Dockerfile) (no ROS; for ROS 2
+see `ros2/README.md`, Docker) installs this package from PyPI, at the version pinned in the file
+(`OPTICMIX_VISION_VERSION`), in a virtual environment on Docker's official Ubuntu image: 24.04 by default, 22.04
+with `--build-arg UBUNTU=22.04`. It adds `libgl1` and `libglib2.0-0` for OpenCV; numpy and OpenCV are the versions
+pip picks, not pinned. It runs as the user `weevia`, not root, and its command is the doctor. From the top folder
+of this repository:
+
+```bash
+docker build -t opticmix-vision docker/
+docker run --rm opticmix-vision
+```
+
+With the camera at `/dev/videoN` on the host (not run with the camera):
+
+```bash
+docker run --rm -it --device /dev/videoN --group-add "$(getent group video | cut -d: -f3)" \
+    opticmix-vision python -m opticmix_vision.doctor --open
+```
+
+`--group-add` gives the container's user the host's numeric ID of the `video` group, which can differ from the
+image's own. Run without a camera only (2026-12-07, no device passed in, Ubuntu 22.04 and 24.04 images): the
+image built, and the doctor said `No Weevia S1 in the video device list.`
+
 ## Quickstart
 
 ```python
@@ -187,8 +213,21 @@ the 0.0.6 wheel).
 
 `examples/quickstart.py` runs this end to end; `python -m opticmix_vision.viewer`
 and `python -m opticmix_vision.explorer` open the same camera in a window.
-Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/tutorials/README.md)
+Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/tutorials/README.md)
 (the `tutorials/` folder next to this README).
+
+The explorer takes `--frames N` (the window closes itself after N frames, exit code 0; 2 if the stream fails, no
+camera is found, or the window is closed before N frames), `--read-only` (the Settings window shows every control and
+writes none — refused writes say `read-only: not written` — the top bar shows READ-ONLY next to LIVE or IDLE (not
+while it shows ERROR); always on on Linux; a write count other than 0 exits with code 2) and `--seconds S` (the
+window closes after S seconds, even while reading a frame hangs, exit code 2, `last_error: time limit`; no limit by
+default, 120 seconds with `--frames`). When it closes it prints one summary line in the viewer's form,
+`[explorer] frames N saved S fps F elapsed T s writes W`, with ` repeated R`, ` read-only` and ` last_error: ...`
+when they apply; `writes` counts the camera control writes this process sent, failed ones included
+(`controls.write_counts()["_attempts"]`) — only the control writes the SDK sends; it does not include the format
+negotiation when the stream opens, or the writes the Linux kernel driver sends when it opens the camera. An unknown
+or abbreviated option exits with code 2 before any window or camera opens. Run without a camera only
+(`--synthetic`); not run with a camera.
 
 In the viewer, `s` saves a left/right PNG pair and `v` starts and stops a
 recording (the files `examples/record_video.py` writes, in `--out`, default
@@ -395,7 +434,7 @@ frames (`python -m opticmix_vision.explorer --synthetic`): the window, keys and
 saving run with nothing attached; the camera's own capture path does not. It is a
 generator, not measured data. The examples
 that open a camera, other than `quickstart.py`, take `--synthetic` as well;
-`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/examples/README.md).
+`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/examples/README.md).
 
 A recording written by `examples/record_video.py` or the viewer's `v` key can be read
 back the same way as the camera: `Device(DeviceConfig.recording("recording.avi"))` — see
@@ -415,7 +454,44 @@ two USB re-insertions, read-only (the files were written and read back with the 
 generated recordings only (`record_video.py --synthetic`). With the published 0.0.11 wheel (same scope, 2026-12-04),
 `record_video.py` recorded 832 and 855 MJPG frames in 10 s (83 and 85 per second), and with `--lossless` 325 and 336 FFV1 frames — about
 33 per second, the read-and-record loop rate; `play_recording.py` read each back with the same count. Every public name is in
-[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/API.md).
+[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/API.md).
+
+### Recordings as MCAP (ROS 2 profile)
+
+Preview, not run with the camera. `opticmix_vision.mcap_export` converts a recording (the video, `.csv` and `.json`
+a `Recorder` wrote) to one MCAP file in the ROS 2 profile, without ROS installed. It needs the `mcap` package,
+which `opticmix-vision` does not install:
+
+```bash
+pip install mcap
+python -m opticmix_vision.mcap_export recording.avi recording.mcap
+python -m opticmix_vision.mcap_export recording.avi recording.mcap --camera-info left.yaml right.yaml
+```
+
+| Topic | Message | `frame_id` |
+|---|---|---|
+| `/weevia/left/image_raw` | `sensor_msgs/msg/Image`, `mono8`, CDR | `weevia_left_optical_frame` |
+| `/weevia/right/image_raw` | `sensor_msgs/msg/Image`, `mono8`, CDR | `weevia_right_optical_frame` |
+| `/weevia/left/camera_info`, `/weevia/right/camera_info` | `sensor_msgs/msg/CameraInfo`, only with `--camera-info` | as the image |
+
+- Left and right: the left topic is the left half of the recording, the left eye after the camera's `lr_order` was
+  applied when it was recorded — the same split `DeviceConfig.recording` plays back.
+- Time: each message's `log_time`, `publish_time` and `header.stamp` are the frame's `host_ns` from the recording's
+  `.csv` — the host's monotonic clock when the SDK read the frame, not a camera or exposure time and not wall-clock
+  time (a bag's start shows a date near 1970). Both eyes of a frame share it. `driver_ns` and `driver_clock` are not
+  exported. The file's `opticmix_vision` metadata record and each channel's metadata say so.
+- Pixels: the frames as playback decodes them. An MJPG recording does not have the camera's pixel values; an FFV1
+  recording has the values the SDK delivered.
+- `--camera-info` takes two camera_info YAML files (the camera_calibration_parsers format, `data: [...]` lists), left then right,
+  and copies them as they are into every frame, with that frame's stamp.
+- Without `mcap` it stops with exit code 2 and says what to install; a recording without frames, without its
+  `.csv`, or that cannot be read stops with exit code 1 and leaves no output file.
+- Which to use: this module for one `.mcap` file with the uncompressed `Image` per eye (and `camera_info`, needs
+  `mcap`); `examples/to_ros2_bag.py` for a rosbag2 folder (MCAP or SQLite 3) with a `CompressedImage` per eye (PNG,
+  or JPEG with `--jpeg`), no `camera_info` (needs `rosbags`).
+
+Checked without the camera: generated recordings read back with the `mcap` reader (frame count, times, left and
+right, pixel bytes); `ros2 bag info` (ROS 2 Jazzy, Docker) listed the four topics with their counts.
 
 ## Calibration
 
@@ -525,6 +601,37 @@ that unit's file and 11.90 and 11.00 px and 24.95 and 24.32 px for the other two
 unit's file as the smallest median in both runs — verified on that setup only. These, too, are
 not a precision figure.
 
+### Rectification (preview, not run with the camera)
+
+Rectification turns both fisheye eyes into flat (pinhole) images in which a point of the scene lies on the
+same row in the left and the right image. It reads the calibration file; it does not make one.
+
+```python
+from opticmix_vision import Device, DeviceConfig
+from opticmix_vision.rectify import remap_pair, stereo_rectify_maps
+
+with Device(DeviceConfig.weevia_s1()) as cam:
+    maps = stereo_rectify_maps(cam.calibration)       # once: the installed file
+    f = cam.read()
+    left, right = remap_pair(f.left, f.right, maps)  # every frame
+```
+
+- `stereo_rectify_maps(calib, *, rectified_hfov_deg=90.0, new_size=None, map_type=None)`: `calib` is a
+  `StereoCalibration`, the path of a calibration file, or `None` for the installed file. `rectified_hfov_deg` is
+  the horizontal field of view of the flat images (above 0 and below 180 degrees): smaller keeps more detail in
+  the middle, larger keeps more of the edges; what lies outside it is cut off. `new_size` is their (width,
+  height), the eye size by default. `map_type` `cv2.CV_16SC2` gives smaller (fixed-point) maps than the default
+  `cv2.CV_32FC1`. The result holds the maps and `R1`, `R2`, `P1`, `P2`, `Q` in OpenCV's `stereoRectify` form.
+- `remap_pair(left, right, maps)` applies them (`cv2.remap`). Frames of another size than the calibration's eyes
+  are refused with a message naming the mode to open. It works the same on frames from a recording
+  (`DeviceConfig.recording`) and from `opticmix_vision.synthetic`.
+- If rows do not line up after rectification, the file may be for another camera:
+  `python -m opticmix_vision.calib check`.
+
+The maps are computed in the Rust core and match OpenCV's `cv2.fisheye.initUndistortRectifyMap` in the tests
+(made-up calibrations). Run without a camera only (generated frames and made-up calibrations); not run with
+the camera, and no accuracy is claimed.
+
 ## When something goes wrong
 
 - **Opening an issue?** Paste the output of `python -m opticmix_vision.doctor` into it:
@@ -591,8 +698,11 @@ not a precision figure.
   USB link was recorded were measured over SuperSpeed; USB 2 is not qualified.
 - **pip finds no version, or tries to build.** Python older than 3.10: pip finds no
   version (3.10 or newer is required). Otherwise, when no wheel fits — Windows
-  without x64 Python, Linux other than x86_64 with glibc 2.17 or newer — pip tries
-  to build from source (see the top of this page).
+  without x64 Python, Linux other than x86_64 and ARM64 (aarch64), Linux without glibc
+  (musl, e.g. Alpine) or with glibc older than 2.17 — pip tries to build from source (see the top of this page). The ARM64
+  wheel (new in 0.0.13) has been installed and tested without a camera in emulated
+  containers only (QEMU, Ubuntu 22.04 and 24.04); not run on an ARM computer (e.g.
+  Jetson), and not run with the camera.
 - **"ControlsUnavailable: opticmix_vision._core (the compiled extension) is not installed".**
   The package was imported without its compiled extension, as from a source checkout; frames can
   still be read, but finding the camera by name on Windows, the camera controls and reading a
@@ -657,7 +767,7 @@ not a precision figure.
 We reply to issues and email within 2 business days (Korea time).
 
 We aim to release about once a month; what changed in each release is in
-[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/CHANGELOG.md).
+[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/CHANGELOG.md).
 
 ## What is in this package, and what is not
 
@@ -674,7 +784,10 @@ Weevia S1 unit, 2026-12-05, two USB re-insert cycles) — see Calibration; on Wi
 a camera only (generated frames). `calib show`: run without a camera
 only (made-up calibration files); not run with the camera.
 
-**Not in this package:** rectification, depth and hand tracking.
+Rectification (`opticmix_vision.rectify`, `examples/rectify_pair.py`): preview, not run with the camera — see
+Rectification.
+
+**Not in this package:** depth and hand tracking.
 The code for them exists but has not been validated for release, so it is
 withheld rather than shipped with a warning label. Each returns when it has been.
 
@@ -700,6 +813,6 @@ extension. Install the wheel into that environment as well.
 
 ## License
 
-Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/LICENSE). The compiled extension also contains Rust
+Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/LICENSE). The compiled extension also contains Rust
 crates under MIT / Apache-2.0; their notices are in
-[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.13/python/THIRD_PARTY_NOTICES.txt).
+[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/THIRD_PARTY_NOTICES.txt).

@@ -8,7 +8,8 @@ from ..controls import CONTROLS, DEFAULTS_NOT_WRITTEN, ControlInfo
 from ..devices import DeviceInfo, Mode
 
 __all__ = ["ExplorerState", "KNOWN_MODE", "LED_MAX", "LED_ONSET", "Row", "build_rows", "locked", "value_text",
-           "banner_text", "reset_lines", "MONO_NOTE", "RANGE_NOTE", "READ_ONLY_NOTE"]
+           "banner_text", "reset_lines", "MONO_NOTE", "RANGE_NOTE", "READ_ONLY_NOTE",
+           "READ_ONLY_FLAG_NOTE"]
 
 # Measured: values above 96 are ignored (two units); 0..16 is off and it lights at 24 (one unit).
 LED_MAX = 96
@@ -59,6 +60,7 @@ MONO_NOTE = "no effect on mono sensor"
 RANGE_NOTE = "range not reported — set it from code"
 # Linux: the Settings window shows every control and writes none (its controls and Reset/Load preset are disabled).
 READ_ONLY_NOTE = "Camera controls on Linux are not verified and not supported — shown, not written"
+READ_ONLY_FLAG_NOTE = "Read-only (--read-only): camera controls are shown, not written"
 LABELS = {
     "backlight_compensation": "IR LED (BACKLIGHT)", "auto_exposure": "AUTO EXPOSURE",
     "auto_exposure_priority": "LOW-LIGHT COMP.", "power_line_frequency": "POWER LINE",

@@ -98,6 +98,8 @@ class SyntheticStereoSource:
 
     def read(self) -> StereoFrame:
         if self.realtime:
+            if self._i == 0:
+                self._t0 = time.perf_counter()
             target = self._t0 + self._i / self.fps
             while (rem := target - time.perf_counter()) > 0:
                 time.sleep(min(rem, 0.002))

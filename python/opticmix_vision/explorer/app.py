@@ -23,6 +23,7 @@ from tkinter import ttk
 import numpy as np
 
 from .. import __version__
+from ..controls import ControlsUnavailable, write_counts
 from ..device import WEEVIA_S1, WEEVIA_S1_NAME, Device, DeviceConfig, DeviceError
 from ..devices import DeviceInfo, list_devices, list_modes, resolve_by_name
 from .capture import CaptureWorker
@@ -96,17 +97,43 @@ USB_LOCATION_HELP = ("open the Weevia S1 plugged in at this USB location, to cho
                      "no Weevia S1 there, or an empty one: exit code 2. Not a serial number: it changes when the "
                      "camera is plugged into another port. This option: run without a camera only (made-up device "
                      "lists); not run with a camera, and not run with two cameras")
+FRAMES_HELP = ("close the window after this many frames have been read and exit with code 0 (2 if the stream fails, "
+               "no camera is found, or the window is closed before N frames); prints the summary line either way. "
+               "Run without a camera only")
+READ_ONLY_HELP = ("write no camera control: the Settings window shows every control but writes nothing (always on "
+                  "on Linux); the summary line counts the control writes sent, failed ones included, and a count other "
+                  "than 0 exits with code 2. Run without a camera only")
+SECONDS_HELP = ("close the window after this many seconds and exit with code 2, last_error: time limit, even if "
+                "reading frames hangs (default: no limit; 120 with --frames). Run without a camera only")
+
+
+def _write_total() -> int | None:
+    try:
+        return write_counts()["_attempts"]
+    except (ControlsUnavailable, KeyError):
+        return None
 
 
 class ExplorerApp:
-    def __init__(self, *, synthetic: bool = False, usb_location: str | None = None) -> None:
+    def __init__(self, *, synthetic: bool = False, usb_location: str | None = None, max_frames: int | None = None,
+                 read_only: bool = False, seconds: float | None = None) -> None:
         self.synthetic = synthetic
+        self.max_frames = max_frames
+        self.read_only = read_only
+        self._failure = ""
+        self.summary_line = ""
+        self.exit_code = 0
+        self._t0 = time.monotonic()
+        self._writes0 = _write_total()
+        self._saved = 0
+        self._sims: list = []
         self.usb_location = usb_location   # the device list then holds the Weevia S1 at this USB location only
         self.state = ExplorerState()
         self.device: Device | None = None
         self.source = None               # what is streaming now (Device or synthetic); the settings window uses its controls
         # a synthetic source returns immediately, so cap it near 90 fps to read on the same scale as a real camera.
-        self.worker = CaptureWorker(self._open_source, min_interval=1 / 90 if synthetic else 0.0)
+        self.worker = CaptureWorker(self._open_source, min_interval=1 / 90 if synthetic else 0.0,
+                                    max_frames=max_frames)
         self.settings: SettingsWindow | None = None
         self._devices: list[DeviceInfo] = []
         self._photo: tk.PhotoImage | None = None
@@ -124,6 +151,8 @@ class ExplorerApp:
 
         self._rescan()
         self.root.after(REDRAW_MS, self._tick)
+        if seconds is not None:
+            self.root.after(int(seconds * 1000), self._time_up)
 
     # --- chrome ----------------------------------------------------------
     def _style(self) -> None:
@@ -172,7 +201,7 @@ class ExplorerApp:
                   font=("Segoe UI", 13), relief="flat", activebackground=PANEL,
                   activeforeground=LIME, borderwidth=0).pack(side="right", padx=4)
 
-        # what the OS knows of the camera's USB device (not opened), and that it has no serial number.
+        # what the OS knows of the camera's USB device, and that it has no serial number.
         from ..doctor import _usb_summary
         sn = tk.Label(bar, text=_usb_summary(self.synthetic, self.usb_location), bg=PANEL, fg=TEXT_DIM, font=MONO)
         sn.pack(side="right", padx=(8, 4))
@@ -291,6 +320,7 @@ class ExplorerApp:
         if self.synthetic:
             from ..synthetic import SyntheticStereoSource
             self.source = SyntheticStereoSource()
+            self._sims.append(self.source._sim)
             return self.source
         mode, dev, backend = self.state.mode, self.state.device, _backend()
         if dev.usb_location:   # found again where it is plugged in, at every open: the list's order can change
@@ -332,7 +362,7 @@ class ExplorerApp:
         if self.settings is not None and self.settings.alive:
             self.settings.focus()
             return
-        self.settings = SettingsWindow(self.root, self._current_controls)
+        self.settings = SettingsWindow(self.root, self._current_controls, read_only=self.read_only)
 
     def _open_folder(self) -> None:
         from pathlib import Path
@@ -356,6 +386,7 @@ class ExplorerApp:
         stamp = time.strftime("%Y%m%d-%H%M%S")
         _imwrite(out / f"{stamp}_left.png", frame.left)
         _imwrite(out / f"{stamp}_right.png", frame.right)
+        self._saved += 1
         self.message_var.set(f"Saved {stamp}_left.png / _right.png")
 
     # --- redraw ----------------------------------------------------------
@@ -373,7 +404,44 @@ class ExplorerApp:
             self._photo = _to_photo(_shrink(pair, box_w, box_h))
             self.canvas.configure(image=self._photo)
         self._refresh_stats()
+        if self._outcome() is not None:
+            self.close()
+            return
         self.root.after(REDRAW_MS, self._tick)
+
+    def _time_up(self) -> None:
+        self._failure = "time limit"
+        self.close()
+
+    def _outcome(self) -> int | None:
+        if self._failure:
+            return 2
+        if self.max_frames is None:
+            return None
+        if self.worker.error or not self._devices:
+            return 2
+        return 0 if self.worker.frames >= self.max_frames else None
+
+    def _last_error(self) -> str:
+        if self._failure:
+            return self._failure
+        if self.worker.error:
+            return self.worker.error
+        return "" if self._devices else self.message_var.get()
+
+    def writes(self) -> int | str:
+        now, w0 = _write_total(), self._writes0
+        return "?" if now is None or w0 is None else now - w0 + sum(len(sim.writes) for sim in self._sims)
+
+    def summary(self) -> str:
+        writes = self.writes()
+        repeated = getattr(self.source, "repeated_frames", None)
+        error = self._last_error()
+        return (f"[explorer] frames {self.worker.frames} saved {self._saved} fps {self.worker.fps:.1f}"
+                f" elapsed {time.monotonic() - self._t0:.1f} s writes {writes}"
+                + (f" repeated {repeated}" if repeated is not None else "")
+                + (" read-only" if self.read_only else "")
+                + (f" last_error: {error}" if error else ""))
 
     def _refresh_stats(self) -> None:
         if self.worker.error:
@@ -381,7 +449,7 @@ class ExplorerApp:
             self.stats_var.set(f"{self.worker.error}\n"
                                "Press the refresh button to look again")
             return
-        self.live_var.set("LIVE" if self.worker.is_running else "IDLE")
+        self.live_var.set(("LIVE" if self.worker.is_running else "IDLE") + ("  READ-ONLY" if self.read_only else ""))
         frame = self.worker.latest()
         mode = getattr(self.device, "mode", None)
         res = f"{mode.width} x {mode.height}" if mode else (
@@ -408,6 +476,16 @@ class ExplorerApp:
         self.source = None                 # the synthetic source is closed when the capture worker stops
 
     def close(self) -> None:
+        if self.summary_line:
+            return
+        code = self._outcome()
+        if code is None and self.max_frames is not None:
+            self._failure, code = f"closed before {self.max_frames} frames", 2
+        writes = self.writes()
+        if self.read_only and writes != 0:
+            self._failure, code = f"read-only but writes {writes}", 2
+        self.exit_code = code or 0
+        self.summary_line = self.summary()
         self.worker.stop()
         self._close_device()
         if self.settings is not None and self.settings.alive:
@@ -416,7 +494,7 @@ class ExplorerApp:
 
     def run(self) -> int:
         self.root.mainloop()
-        return 0
+        return self.exit_code
 
 
 def main(argv=None) -> int:
@@ -426,11 +504,19 @@ def main(argv=None) -> int:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             pass
-    ap = argparse.ArgumentParser(prog="opticmix-explorer")
+    ap = argparse.ArgumentParser(prog="opticmix-explorer", allow_abbrev=False)
     ap.add_argument("--synthetic", action="store_true",
                     help="run on generated frames, with no camera attached")
     ap.add_argument("--usb-location", metavar="LOCATION", help=USB_LOCATION_HELP)
+    ap.add_argument("--frames", type=int, metavar="N", help=FRAMES_HELP)
+    ap.add_argument("--read-only", action="store_true", help=READ_ONLY_HELP)
+    ap.add_argument("--seconds", type=float, metavar="S", help=SECONDS_HELP)
     a = ap.parse_args(argv)
+    if a.frames is not None and a.frames < 1:
+        ap.error("--frames must be 1 or more")
+    if a.seconds is not None and not 0 < a.seconds < float("inf"):
+        ap.error("--seconds must be a number more than 0")
+    seconds = a.seconds if a.seconds is not None or a.frames is None else 120.0
     if a.usb_location is not None:
         if a.synthetic:
             ap.error("--usb-location cannot be combined with --synthetic")
@@ -440,7 +526,14 @@ def main(argv=None) -> int:
             from ..doctor import with_list_hint
             print(f"[explorer] could not open the camera: {with_list_hint(exc)}", file=sys.stderr)
             return 2
-    return ExplorerApp(synthetic=a.synthetic, usb_location=a.usb_location).run()
+    read_only = a.read_only or sys.platform.startswith("linux")
+    if read_only:
+        print("[explorer] read-only: camera controls are not written (the Settings window writes nothing)", flush=True)
+    app = ExplorerApp(synthetic=a.synthetic, usb_location=a.usb_location, max_frames=a.frames, read_only=read_only,
+                      seconds=seconds)
+    code = app.run()
+    print(app.summary_line, flush=True)
+    return code
 
 
 if __name__ == "__main__":

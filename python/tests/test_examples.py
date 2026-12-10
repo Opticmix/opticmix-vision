@@ -894,3 +894,198 @@ def test_list_devices_verbose_shows_what_windows_reports(monkeypatch, capsys):
         "      vid: 0x1d6b", "      pid: 0x0200", "      bcd_device: 0x0409", "      link_speed: Super+",
         "  [1] OBS Virtual Camera",
         "      vid: not read", "      pid: not read", "      bcd_device: not read", "      link_speed: not read"]
+
+
+def _without(tmp_path: Path, module: str, script: str, *args: str) -> subprocess.CompletedProcess:
+    code = ("import runpy, sys; sys.modules[sys.argv[1]] = None; sys.argv = sys.argv[2:]; "
+            "runpy.run_path(sys.argv[0], run_name='__main__')")
+    return subprocess.run([sys.executable, "-c", code, module, str(EXAMPLES / script), *args], cwd=tmp_path,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+
+
+def _bag_messages(bag: Path) -> tuple[dict[str, list], dict[str, str]]:
+    from rosbags.rosbag2 import Reader
+    from rosbags.typesys import Stores, get_typestore
+    types = get_typestore(Stores.ROS2_HUMBLE)
+    got: dict[str, list] = {}
+    with Reader(bag) as reader:
+        for conn, t, raw in reader.messages():
+            got.setdefault(conn.topic, []).append((t, types.deserialize_cdr(raw, conn.msgtype)))
+    from ruamel.yaml import YAML
+    meta = YAML(typ="safe").load((bag / "metadata.yaml").read_text(encoding="utf-8"))
+    return got, dict(meta["rosbag2_bagfile_information"]["custom_data"] or {})
+
+
+@pytest.mark.parametrize("storage", ["mcap", "sqlite3"])
+def test_to_ros2_bag_writes_each_eye_losslessly_with_the_recorded_times(tmp_path, storage):
+    pytest.importorskip("rosbags")
+    from opticmix_vision import Device, DeviceConfig
+    out = run(tmp_path, "to_ros2_bag.py", "--synthetic", "--storage", storage)
+    rows = list(csv.DictReader(open(tmp_path / "synthetic.csv", encoding="utf-8")))
+    assert f"wrote {len(rows)} frames of {len(rows)} in the recording, {2 * len(rows)} messages (png)" in out
+    got, custom = _bag_messages(tmp_path / "synthetic_bag")
+    assert sorted(got) == ["/weevia/left/image_raw/compressed", "/weevia/right/image_raw/compressed"]
+    with Device(DeviceConfig.recording(tmp_path / "synthetic.mkv")) as cam:
+        first = cam.read()
+    for eye, img in (("left", first.left), ("right", first.right)):
+        msgs = got[f"/weevia/{eye}/image_raw/compressed"]
+        assert [t for t, _ in msgs] == [int(r["host_ns"]) for r in rows]
+        t, msg = msgs[0]
+        assert (msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec, msg.header.frame_id) == \
+            (t, f"weevia_{eye}_optical_frame")
+        assert msg.format == "mono8; png compressed"
+        assert np.array_equal(cv2_decode(msg.data), img)
+    assert json.loads(custom["opticmix_capture"])["recording"]["frames"] == len(rows)
+
+
+def cv2_decode(data) -> np.ndarray:
+    import cv2
+    return cv2.imdecode(np.asarray(data, np.uint8), cv2.IMREAD_UNCHANGED)
+
+
+def test_to_ros2_bag_jpeg_and_refusals(tmp_path):
+    pytest.importorskip("rosbags")
+    run(tmp_path, "to_ros2_bag.py", "--synthetic", "--jpeg", "--out", "j")
+    got, _ = _bag_messages(tmp_path / "j")
+    assert {m.format for msgs in got.values() for _, m in msgs} == {"mono8; jpeg compressed"}
+    r = subprocess.run([sys.executable, str(EXAMPLES / "to_ros2_bag.py"), "synthetic.mkv", "--out", "j"],
+                       cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 2 and "j exists" in r.stderr
+
+
+def test_to_ros2_bag_without_rosbags_says_how_to_install_it_and_writes_nothing(tmp_path):
+    r = _without(tmp_path, "rosbags", "to_ros2_bag.py", "--synthetic")
+    assert r.returncode == 2 and "pip install rosbags" in r.stderr and "no bag was written" in r.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_record_with_robot_state_pairs_every_recorded_frame_with_its_state_sample(tmp_path):
+    out = run(tmp_path, "record_with_robot_state.py", "--synthetic", "--seconds", "0.5", "--out", "take")
+    take = tmp_path / "take"
+    recorded = list(csv.DictReader(open(take / "recording.csv", encoding="utf-8")))
+    state = list(csv.DictReader(open(take / "state.csv", encoding="utf-8")))
+    paired = list(csv.DictReader(open(take / "paired.csv", encoding="utf-8")))
+    assert f"recorded {len(recorded)} frames and {len(state)} state samples to take" in out
+    assert [(p["frame"], p["host_ns"]) for p in paired] == [(r["frame"], r["host_ns"]) for r in recorded]
+    times = np.array([int(s["host_ns"]) for s in state])
+    assert np.all(np.diff(times) > 0)
+    by_time = {s["host_ns"]: s for s in state}
+    for p in paired:
+        t = int(p["host_ns"])
+        assert int(p["state_host_ns"]) == times[np.argmin(np.abs(times - t))]
+        assert float(p["offset_ms"]) == pytest.approx((int(p["state_host_ns"]) - t) / 1e6, abs=1e-3)
+        assert [p[f"joint_{k}"] for k in range(6)] == [by_time[p["state_host_ns"]][f"joint_{k}"] for k in range(6)]
+
+
+def test_record_with_robot_state_before_never_pairs_a_later_sample(tmp_path):
+    run(tmp_path, "record_with_robot_state.py", "--synthetic", "--seconds", "0.3", "--pair", "before",
+        "--state-hz", "30", "--out", "take")
+    times = np.array([int(s["host_ns"]) for s in csv.DictReader(open(tmp_path / "take" / "state.csv",
+                                                                   encoding="utf-8"))])
+    for p in csv.DictReader(open(tmp_path / "take" / "paired.csv", encoding="utf-8")):
+        t = int(p["host_ns"])
+        if p["state_host_ns"]:
+            assert int(p["state_host_ns"]) == times[times <= t].max()
+        else:
+            assert not np.any(times <= t)
+    r = subprocess.run([sys.executable, str(EXAMPLES / "record_with_robot_state.py"), "--synthetic", "--out", "take"],
+                       cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 2 and "not an empty folder" in r.stderr
+
+
+def test_health_monitor_says_when_each_problem_starts_and_ends_and_what_to_do(tmp_path):
+    out = run(tmp_path, "health_monitor.py", "--synthetic", "--frames", "130")
+    assert "frame 40: left_dark: The left eye's image is dark" in out
+    assert "next: Check that nothing covers the left lens" in out
+    assert "frame 70: left_dark ended after 30 frames" in out
+    assert "frame 100: right_repeated: The right eye sent the same image" in out
+    assert "frame 120: right_repeated ended after 20 frames" in out
+    assert "read 130 frames; dark frames left 30, right 0" in out
+
+
+def test_detect_markers_finds_the_generated_marker_in_both_eyes(tmp_path):
+    out = run(tmp_path, "detect_markers.py", "--synthetic", "--frames", "10")
+    rows = list(csv.DictReader(open(tmp_path / "markers.csv", encoding="utf-8")))
+    assert len(rows) == 20 and {r["id"] for r in rows} == {"7"} and {r["eye"] for r in rows} == {"left", "right"}
+    assert "marker 7: left 10 frames, right 10, both 10; left x - right x, median 12.0 px" in out
+
+
+def test_detect_markers_prints_a_marker_then_finds_it_in_a_recording(tmp_path):
+    import cv2
+
+    from opticmix_vision import StereoFrame
+    from opticmix_vision.recording import LOSSLESS_CODEC, Recorder
+    from opticmix_vision.synthetic import SyntheticStereoSource
+    run(tmp_path, "detect_markers.py", "--dict", "4x4_50", "--print-marker", "3", "tag.png")
+    tag = cv2.resize(cv2.imread(str(tmp_path / "tag.png"), cv2.IMREAD_GRAYSCALE), (120, 120))
+    with SyntheticStereoSource() as src, Recorder(tmp_path / "m.mkv", src, codec=LOSSLESS_CODEC) as rec:
+        for _ in range(5):
+            f = src.read()
+            left, right = f.left.copy(), f.right.copy()
+            left[40:160, 60:180] = tag
+            rec.write(StereoFrame(left, right, f.host_ns, f.index))
+    out = run(tmp_path, "detect_markers.py", "--dict", "4x4_50", "--recording", "m.mkv", "--frames", "100")
+    assert "5 frames, 5 markers found" in out and "marker 3: left 5 frames, right 0, both 0" in out
+
+
+def test_detect_markers_names_the_dictionaries_when_given_another(tmp_path):
+    r = subprocess.run([sys.executable, str(EXAMPLES / "detect_markers.py"), "--synthetic", "--dict", "nope"],
+                       cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 1 and "is not an OpenCV marker dictionary" in r.stderr and "APRILTAG_36H11" in r.stderr
+
+
+def test_stream_frames_sends_the_eyes_losslessly_to_the_receiver(tmp_path):
+    import cv2
+    server = subprocess.Popen([sys.executable, str(EXAMPLES / "stream_frames.py"), "--serve", "--synthetic",
+                               "--port", "0", "--frames", "15"], cwd=tmp_path, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    try:
+        line = ""
+        while "listening on" not in line:
+            line = server.stdout.readline()
+            assert line, server.stderr.read()
+        address = line.split("--connect ")[1].strip()
+        out = run(tmp_path, "stream_frames.py", "--connect", address)
+        rest, err = server.communicate(timeout=60)
+    finally:
+        server.kill()
+    assert server.returncode == 0, err
+    assert "received 15 frames of 320x200 per eye" in out and "sent 15 frames (png)" in rest
+    left = cv2.imread(str(tmp_path / "received_left.png"), cv2.IMREAD_UNCHANGED)
+    assert left.shape == (200, 320) and left.dtype == np.uint8
+
+
+def test_stream_frames_says_what_to_do_when_no_sender_listens(tmp_path):
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    r = subprocess.run([sys.executable, str(EXAMPLES / "stream_frames.py"), "--connect", f"127.0.0.1:{port}"],
+                       cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 2 and "Start the sender first (--serve)" in r.stderr
+
+
+def test_record_on_motion_records_only_the_moving_stretches(tmp_path):
+    from opticmix_vision import Device, DeviceConfig, EndOfRecording
+    out = run(tmp_path, "record_on_motion.py", "--synthetic", "--frames", "150", "--seconds", "600", "--hold", "0")
+    info = json.loads((tmp_path / "motion.json").read_text(encoding="utf-8"))["recording"]
+    assert "frame 60: difference" in out and "frame 121: no motion for 0.0 s: paused" in out
+    assert "recorded 61 of 150 frames in 1 stretches" in out
+    assert info["frames"] == 61 and info["breaks"] == []
+    with Device(DeviceConfig.recording(tmp_path / "motion.avi")) as cam:
+        n = 0
+        try:
+            while True:
+                cam.read()
+                n += 1
+        except EndOfRecording:
+            pass
+    assert n == info["frames"]
+    r = subprocess.run([sys.executable, str(EXAMPLES / "record_on_motion.py"), "--synthetic"], cwd=tmp_path,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 2 and "motion.avi exists" in r.stderr
+
+
+def test_record_on_motion_says_how_to_go_on_when_nothing_moved(tmp_path):
+    out = run(tmp_path, "record_on_motion.py", "--synthetic", "--seconds", "0.3")
+    assert "nothing was recorded. Lower --threshold" in out and not (tmp_path / "motion.avi").exists()

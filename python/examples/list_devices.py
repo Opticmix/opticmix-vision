@@ -29,7 +29,7 @@ Media Foundation); not run with two cameras.
 
 With --verbose, each device also gets one line for each of DeviceInfo.vid, pid, bcd_device (the USB vendor ID,
 product ID and device revision) and link_speed (the USB link as the hub reports it: Low, Full, High, Super or
-Super+), read as the doctor reads them, without opening the device; "not read" where Windows did not say. Not
+Super+), read as the doctor reads them; "not read" where Windows did not say. Not
 reported by the camera: a USB serial number, a firmware version (bcd_device is the USB device revision; how it
 relates to the firmware version has not been verified), a temperature.
 
@@ -43,7 +43,7 @@ devices as V4L2 lists them (made-up /dev/videoN numbers and sysfs names).
 examples/list_devices.py --backend msmf and the doctor's Media Foundation list have been run with the camera in two
 USB re-insert cycles (one Weevia S1 unit, one PC, 2026-11-25, the published 0.0.7 wheel): they listed the Weevia S1
 by name. --verbose, reading the USB IDs and the link speed: run with the camera in two USB re-insert cycles (one
-Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel; not opened). The
+Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel). The
 USB locations: the DirectShow list has been run with the camera once (one PC, one camera, 2026-11-25, with the
 0.0.6 code): with one camera connected, the list showed its USB location. --backend v4l2: run without a camera
 only (made-up sysfs trees); not run with the camera on Linux.

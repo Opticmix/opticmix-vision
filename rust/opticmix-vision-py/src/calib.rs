@@ -1,6 +1,6 @@
 //! 보정 파일 검사(opticmix-geom calib·KB4)의 Python 바인딩 — `opticmix_vision.calibration` 이 쓴다.
 //! 오류: Calibration → `opticmix_vision.calibration.CalibrationError`(Python 클래스를 import 해 던짐), Value → ValueError.
-//! Rectification and depth bindings are not part of this crate.
+//! Depth bindings are not part of this crate.
 
 use opticmix_geom::{calib, kb4, GeomError};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};

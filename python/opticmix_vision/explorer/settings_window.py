@@ -27,19 +27,24 @@ from typing import Any, Callable
 from .. import controls as controls_mod
 from .. import presets
 from ..controls import DEFAULTS_NOT_WRITTEN, Controls, ControlsUnavailable, ControlStateError, write_counts
-from .state import MONO_NOTE, RANGE_NOTE, LOCKS, Row, banner_text, build_rows, locked, reset_lines, value_text
+from .state import (MONO_NOTE, RANGE_NOTE, READ_ONLY_FLAG_NOTE, LOCKS, Row, banner_text, build_rows, locked, reset_lines,
+                    value_text)
 from .theme import BG, LIME, MONO, MONO_SMALL, ORANGE, PANEL, RED, TEXT, TEXT_DIM, TRACK
 
 __all__ = ["SettingsWindow"]
 
 POLL_MS = 200
+READ_ONLY_REFUSED = "read-only: not written"
 
 
 class SettingsWindow:
     """If already open, brings it to the front instead of making a new one. Rebuilds the rows when the camera is reopened."""
 
-    def __init__(self, parent: tk.Misc, get_controls: Callable[[], Controls | None]) -> None:
+    _read_only = False
+
+    def __init__(self, parent: tk.Misc, get_controls: Callable[[], Controls | None], *, read_only: bool = False) -> None:
         self.get_controls = get_controls
+        self._read_only = read_only
         self.controls: Controls | None = None
         self.vars: dict[str, tk.Variable] = {}
         self.widgets: dict[str, tk.Widget] = {}
@@ -107,7 +112,9 @@ class SettingsWindow:
             for b in (self.reset_button, self.save_preset_button, self.load_preset_button):
                 b.configure(state="disabled")
             return
-        text = banner_text(self.controls.backend_name, self.controls.backend_note, self.read_only)
+        text = banner_text(self.controls.backend_name, self.controls.backend_note, self._on_linux)
+        if self._read_only and not self._on_linux:
+            text ="\n".join(line for line in (text, READ_ONLY_FLAG_NOTE) if line)
         if text:
             self.banner.configure(text=text)
             self.banner.pack(fill="x", after=self.top.winfo_children()[0])
@@ -195,6 +202,8 @@ class SettingsWindow:
 
     def _apply(self, name: str) -> None:
         c = self.controls
+        if c is not None and self.read_only and name in self.vars:
+            self._status(name, READ_ONLY_REFUSED, ORANGE)
         if c is None or self.read_only or name not in self.vars:
             return
         value = self.vars[name].get()
@@ -275,7 +284,8 @@ class SettingsWindow:
                     self._reload(name)
                 elif name not in pend:
                     self._status(name, "", TEXT_DIM)
-        total = write_counts()["_total"]
+        counts = write_counts()
+        total = counts.get("_attempts", counts["_total"])
         self.writes_label.configure(text=f"Writes this session: {total}",
                                     fg=ORANGE if total >= controls_mod.WARN_AFTER_TOTAL else TEXT_DIM)
         self.top.after(POLL_MS, self._poll)
@@ -319,6 +329,8 @@ class SettingsWindow:
 
     def _do_reset(self) -> None:
         c = self.controls
+        if c is not None and self.read_only:
+            self.preset_label.configure(text=READ_ONLY_REFUSED, fg=ORANGE)
         if c is not None and not self.read_only:
             self._show_queued(c.reset_to_defaults())
         if self.reset_dialog is not None:
@@ -396,6 +408,8 @@ class SettingsWindow:
         c = self.controls
         if self.preset_dialog is not None:
             self.preset_dialog.destroy()
+        if c is not None and self.read_only:
+            self.preset_label.configure(text=READ_ONLY_REFUSED, fg=ORANGE)
         if c is None or self.read_only:
             return
         try:
@@ -410,9 +424,13 @@ class SettingsWindow:
 
     # ---- window ----------------------------------------------------------------------------------
     @property
-    def read_only(self) -> bool:
+    def _on_linux(self) -> bool:
         """Linux: camera control writes are not verified and not supported there — shown, not written."""
         return sys.platform.startswith("linux")
+
+    @property
+    def read_only(self) -> bool:
+        return self._read_only or self._on_linux
 
     def focus(self) -> None:
         self.top.lift()

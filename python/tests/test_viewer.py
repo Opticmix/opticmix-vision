@@ -681,6 +681,22 @@ def test_a_preset_loaded_while_recording_is_in_the_json_when_it_is_requested(sto
     assert "preset bench (1/1) loaded: 1 written" in st.messages
 
 
+def test_a_preset_write_done_before_the_load_returns_is_still_pending_in_the_json(store, tmp_path, monkeypatch):
+    import time
+    from opticmix_vision.controls import Controls
+
+    real_wait = Controls.wait
+    monkeypatch.setattr(Controls, "wait", lambda self, t, timeout=None: time.sleep(0.05) or real_wait(self, t, timeout))
+    src = SyntheticStereoSource(eye_size=(64, 32), fps=1000.0)
+    st = ViewerState(preset_name="bench")
+    st.handle_key(ord("n"), src)
+    _set(src, gain=100)
+    r = _recorded_changes(src, st, [ord("v"), -1, ord("p"), ord("P"), -1, -1, ord("v")], tmp_path / "cap")
+    assert [(c["name"], c["value"], c["status"]) for c in r["control_changes"]] == [
+        ("preset", "bench.json", "loaded"), ("gain", 32, "pending")]
+    assert "preset bench (1/1) loaded: 1 written" in st.messages
+
+
 def test_a_preset_loaded_just_before_quitting_with_a_slow_driver_is_still_in_the_json(store, tmp_path):
     """A slow write still pending at q: the recording used to close with control_changes [] and gain 32 at end."""
     import time

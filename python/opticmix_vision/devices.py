@@ -23,14 +23,14 @@ Linux: `find_v4l2_node()` and `list_devices(backend="v4l2")` (the default there)
 (no extension needed). Linux name lookup: run with the camera once (one PC, one camera, 2026-11-25).
 
 Each listed device also carries its USB IDs (`DeviceInfo.vid`, `pid`, `bcd_device`) and link speed
-(`DeviceInfo.link_speed`), read without opening the device — the values the doctor prints for it. Windows: in the
-Rust core, from the device tree and the USB hub driver. Linux: from sysfs (`idVendor`, `idProduct`, `bcdDevice`,
+(`DeviceInfo.link_speed`) — the values the doctor prints for it. Windows: in the Rust core, read from the device tree
+(cfgmgr32) and the USB hub driver. Linux: from sysfs (`idVendor`, `idProduct`, `bcdDevice`,
 `speed`), by the function the doctor uses. `resolve_by_name()`, which `DeviceConfig.weevia_s1()` uses to find
 the camera before opening it on Windows, and `find_v4l2_node()`, which it uses on Linux, read the USB location only,
 as 0.0.6 did. The camera reports no USB serial number, no firmware version and no temperature, so there are no
 fields for them. Reading the USB IDs and the link speed into these fields has been run with the camera in two USB
-re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel;
-not opened); on Linux run without a camera only (made-up sysfs trees).
+re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-25, the published 0.0.7 wheel);
+on Linux run without a camera only (made-up sysfs trees).
 """
 from __future__ import annotations
 
@@ -170,7 +170,7 @@ def list_devices(*, backend: str | None = None, _raw: str | None = None,
     """Video devices in the order a capture backend lists them — the index is the one OpenCV's backend of that name
     takes. Laptop webcams are included — the user has to pick among them, so nothing is filtered out. Each carries
     its USB location, USB IDs and link speed when the OS reports them (`usb_location`, `vid`, `pid`, `bcd_device`,
-    `link_speed`: read as the doctor reads them; no device is opened).
+    `link_speed`: read as the doctor reads them).
 
     backend None: "v4l2" on Linux, "dshow" elsewhere. backend="dshow": DirectShow. ffmpeg is usually not installed;
     without it DirectShow is enumerated directly, in the same order as OpenCV. backend="msmf": Media Foundation's
