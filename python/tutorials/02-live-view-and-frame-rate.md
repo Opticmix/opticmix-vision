@@ -152,7 +152,9 @@ print(f"interval ms: mean {dt.mean():.2f}  min {dt.min():.2f}  max {dt.max():.2f
 
 See [When something goes wrong](../README.md#when-something-goes-wrong) in the package README:
 
-- **The frame rate is far below 90** — check that the mode is MJPG (`cam.mode`).
+- **The frame rate is far below 90** — check that the mode is MJPG (`cam.mode`), then the USB link, your own loop
+  and the PC, in the order given there; `python -m opticmix_vision.doctor --open` shows the mode, the link speed and
+  the rate.
 - **A warning that frames repeated the previous image, with `--backend msmf`** — repeats were not seen
   through DirectShow (the default; 0 of 900) or the Rust crate (0 of 450) on one PC with one camera; the
   cause has not been established.

@@ -33,7 +33,8 @@ open(): frames, dark frames per eye, the frame rate over the last intervals agai
 health() only reports; it does not change what read() returns. read() still raises DeviceError when one eye
 repeats its image stall_frames times in a row (default 90): examples/handle_stall.py shows how to reopen then.
 
-Run without a camera only (a fake capture); not run with the camera.
+Run with the camera: no problem in 900 frames (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24).
+The messages for a problem have been run without a camera only (a fake capture).
 
 Needs: opticmix-vision.
 Writes to the camera: none.

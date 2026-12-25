@@ -64,19 +64,20 @@ y left, z up, with its origin at the left eye.
     python3-opencv python3-yaml python3-pip python3-colcon-common-extensions
   ```
 
-- The `opticmix_vision` 0.0.3 Linux wheel, installed into the Python that ROS uses (the system `python3`,
-  not a virtual environment):
-
-  Download `opticmix_vision-0.0.3-cp310-abi3-linux_x86_64.whl` from the
-  [v0.0.3 release](https://github.com/Opticmix/opticmix-vision/releases/tag/v0.0.3) and install it
-  without its pip dependencies, so that ROS keeps using the `numpy` and OpenCV from `python3-opencv`:
+- The `opticmix-vision` Linux wheel from PyPI, installed into the Python that ROS uses (the system `python3`,
+  not a virtual environment) without its pip dependencies, so that ROS keeps using the `numpy` and OpenCV from
+  `python3-opencv`:
 
   ```bash
-  sudo pip3 install --break-system-packages --no-deps opticmix_vision-0.0.3-cp310-abi3-linux_x86_64.whl
+  sudo pip3 install --break-system-packages --no-deps "opticmix-vision==0.0.13"
   ```
 
+  0.0.13 is the version the Docker images install (see Docker). With 0.0.14 in those images the SDK's own tests
+  gave 2 failed and 1083 passed in each (2026-12-10, no device passed in): `examples/detect_markers.py` calls
+  `cv2.aruco` functions that apt's OpenCV (4.6.0 on Jazzy, 4.5.4 on Humble) does not have.
   `--break-system-packages` is needed on Ubuntu 24.04 and newer, where pip refuses to write into the system
-  Python otherwise. This is how our Jazzy run installed it (in a container, as root).
+  Python otherwise. Our Jazzy camera run (Tested configurations) installed a candidate build of 0.0.3 this way (in a container,
+  as root); SDK 0.0.12 and 0.0.13 have not been opened with the camera on Linux.
   On Ubuntu 22.04 (ROS 2 Humble) pip does not know that option: leave it out. Humble's `numpy` (1.21) is
   older than the wheel's `numpy>=1.24` requirement (the SDK's tests of 0.0.10, 0.0.12 and 0.0.13 passed with it without
   the camera, see Docker); Humble has not been run with the camera.

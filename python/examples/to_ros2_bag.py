@@ -36,8 +36,10 @@ two messages:
 The recording's JSON (mode, left/right order, control values, SDK version) is stored in the bag's metadata.yaml
 under custom_data, key "opticmix_capture". No camera_info, no calibration, no rectification.
 
-The bag is rosbag2 format version 8. Checked only by reading bags back with the rosbags package (tests, generated
-recordings); not opened with the ros2 command-line tools or other viewers, not run on a camera recording.
+The bag is rosbag2 format version 8. A bag (MCAP) made from a camera recording was read back with the rosbags package:
+888 frames per eye (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). Of the bags made from generated
+recordings, ros2 bag info listed an MCAP one (ROS 2 Jazzy) and ros2 bag play sent a first message from a SQLite 3 one
+(Humble), in containers, 2026-12-23. Not opened with other viewers.
 
 Needs: opticmix-vision, rosbags (pip install rosbags).
 Writes to the camera: none, does not open it.

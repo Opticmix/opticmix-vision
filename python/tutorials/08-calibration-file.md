@@ -16,7 +16,12 @@ eye, and the baseline in mm. Then check in numbers whether the file fits the cam
   `cv2.fisheye`) model per eye and the left-to-right rotation and translation (mm), in JSON.
 - **The SDK cannot check that a file belongs to the camera you opened** — the camera does not send a USB
   serial number, so another unit's file loads without an error. Install only the file for your camera.
-- Downloading a file by the label under the camera is not available yet.
+- A calibration file can be downloaded at opticmix.kr/calib by the label on the front of the camera: enter
+  its 12 characters (S1-NNNN-XXXX), and the file made for that label is saved as `S1-NNNN.json`; install it
+  with `calib add` as below. Not every camera's file is stored there yet. Preview: checked without the camera, with one unit's file (2026-12-20) —
+  downloaded and installed with `calib add`; the downloaded file has not been run through `calib check` on
+  its camera. `calib add` takes the file, not the label, and the SDK still cannot check that the file
+  belongs to the camera.
 - `calibration_info.py` does not open the camera and writes nothing to it. It was added in 0.0.4 and
   has been run without a camera only.
 - `calibration_check.py` opens the camera (or reads saved pairs) and writes nothing to it. Run without a

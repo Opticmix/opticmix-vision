@@ -213,7 +213,7 @@ the 0.0.6 wheel).
 
 `examples/quickstart.py` runs this end to end; `python -m opticmix_vision.viewer`
 and `python -m opticmix_vision.explorer` open the same camera in a window.
-Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/tutorials/README.md)
+Step-by-step: the [tutorials](https://github.com/Opticmix/opticmix-vision/blob/main/python/tutorials/README.md)
 (the `tutorials/` folder next to this README).
 
 The explorer takes `--frames N` (the window closes itself after N frames, exit code 0; 2 if the stream fails, no
@@ -238,8 +238,9 @@ press), so press it again after a pause. A keyboard repeat delay set longer than
 `--read-only` (from 0.0.11; always on on Linux, where writing camera controls is not supported) writes no
 camera control: only `q`/`Esc`, `s`, `v`, `n`, `p`, `c`, `h` and the playback keys act; `l`/`L`, `e`/`E`,
 `g`/`G`, `a`, `P` and any other key are refused before they reach the controls (`read-only: … not written` on
-screen and in the console), `--preset` is refused, and the top line shows `READ-ONLY`. Run without a camera only
-(simulated controls); not run with the camera yet.
+screen and in the console), `--preset` is refused, and the top line shows `READ-ONLY`. Run with the camera twice, 3000
+frames each, without an error (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24); refusing a key or `--preset`:
+simulated controls only.
 Each save and recording gets a `.json` next to it with the negotiated mode, the
 camera's layout and left/right order, device name, installed calibration files,
 every control value and the SDK version (`opticmix_vision.recording.capture_info`); a recording's `.json` also lists the
@@ -258,12 +259,11 @@ recorded, and the REC line, the `.json` (`dropped_frames`) and the message when
 recording stops count it. `dropped_frames` is an exact count; `estimated_missed_frames` is estimated from the recorded frame times and can be lower than `dropped_frames` (with the camera, one Weevia S1 unit, Windows 11, one PC, two-level USB hub, 2026-11-26, Rust `record_video`: dropped 8 and 25, estimated missed 6 and 21). Read them separately. A queue does not make lossless keep up with 90 fps: the frames it
 cannot take are dropped and counted. Stopping writes the frames still queued first. The
 `.json` says where its control values come from and when the viewer read them
-(`controls_source`, `controls_read_at`). Run on generated frames only; not run with
-the camera.
-Recording with `v` has been run with the camera once (one PC, one camera, 2026-11-24): one
-recording started and stopped with `v` (392 frames, about 130 missed while recording; 0.0.5,
-before the writing thread), no stall
-error; its `.json` carries `controls_note`. Lossless recording and the `s` key's `.json`:
+(`controls_source`, `controls_read_at`).
+Recording with `v` was checked with the camera in two runs with `--read-only`, with the cable re-inserted before
+each: 1170 and 1438 frames recorded, about 46 and 45 missed, none dropped by the queue (one unit,
+Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). A full queue in the viewer: generated frames only. An earlier run (one PC, one camera, 2026-11-24; 0.0.5, before the
+writing thread) recorded 392 frames, about 130 missed, with no stall error. Lossless recording and the `s` key's `.json`:
 generated frames only; not run with the camera. The Rust crate records and plays the same MJPG
 `.avi` files; lossless recording is Python only. Rust recording and playback on Windows: verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub, from the 0.0.10 source before release, 2026-11-26 and 2026-11-29): `record_video --seconds 5` wrote 433 and 413 frames with their `.csv` and `.json`; late 8 and 13, estimated missed 13 and 22, dropped by the write queue 14 and 31 (files written to an external USB disk; cause not established); Rust `play_recording` and Python `play_recording.py` read 433 and 413 frames back with the same late and missed counts. Not verified: pausing, left and right by covering a lens, a direct USB connection, a second unit. An earlier run (2026-11-25, 10 s, 881 frames, estimated missed 5, dropped 0) was made with the capture code before 0.0.10.
 
@@ -433,8 +433,9 @@ this package publishes no such figures.
 frames (`python -m opticmix_vision.explorer --synthetic`): the window, keys and
 saving run with nothing attached; the camera's own capture path does not. It is a
 generator, not measured data. The examples
-that open a camera, other than `quickstart.py`, take `--synthetic` as well;
-`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/examples/README.md).
+that open a camera, other than `quickstart.py` and `lerobot_record.py`
+(which takes a recording, `--recording`), take `--synthetic` as well;
+`torch_dataloader.py` needs no camera — see [examples/README.md](https://github.com/Opticmix/opticmix-vision/blob/main/python/examples/README.md).
 
 A recording written by `examples/record_video.py` or the viewer's `v` key can be read
 back the same way as the camera: `Device(DeviceConfig.recording("recording.avi"))` — see
@@ -454,12 +455,13 @@ two USB re-insertions, read-only (the files were written and read back with the 
 generated recordings only (`record_video.py --synthetic`). With the published 0.0.11 wheel (same scope, 2026-12-04),
 `record_video.py` recorded 832 and 855 MJPG frames in 10 s (83 and 85 per second), and with `--lossless` 325 and 336 FFV1 frames — about
 33 per second, the read-and-record loop rate; `play_recording.py` read each back with the same count. Every public name is in
-[API.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/API.md).
+[API.md](https://github.com/Opticmix/opticmix-vision/blob/main/python/API.md).
 
 ### Recordings as MCAP (ROS 2 profile)
 
-Preview, not run with the camera. `opticmix_vision.mcap_export` converts a recording (the video, `.csv` and `.json`
-a `Recorder` wrote) to one MCAP file in the ROS 2 profile, without ROS installed. It needs the `mcap` package,
+`opticmix_vision.mcap_export` converts a recording (the video, `.csv` and `.json`
+a `Recorder` wrote) to one MCAP file in the ROS 2 profile, without ROS installed. A camera recording was converted
+and read back: 888 frames per eye (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). It needs the `mcap` package,
 which `opticmix-vision` does not install:
 
 ```bash
@@ -490,7 +492,7 @@ python -m opticmix_vision.mcap_export recording.avi recording.mcap --camera-info
   `mcap`); `examples/to_ros2_bag.py` for a rosbag2 folder (MCAP or SQLite 3) with a `CompressedImage` per eye (PNG,
   or JPEG with `--jpeg`), no `camera_info` (needs `rosbags`).
 
-Checked without the camera: generated recordings read back with the `mcap` reader (frame count, times, left and
+Checked without the camera, `--camera-info` included: generated recordings read back with the `mcap` reader (frame count, times, left and
 right, pixel bytes); `ros2 bag info` (ROS 2 Jazzy, Docker) listed the four topics with their counts.
 
 ## Calibration
@@ -505,7 +507,11 @@ python -m opticmix_vision.calib add D:/S1-NNNN.json   # install the file for you
 python -m opticmix_vision.calib list                  # what is installed, and where
 ```
 
-Downloading a file by the label under the camera is not available yet.
+A calibration file can be downloaded at opticmix.kr/calib by the label on the front of the camera: enter its
+12 characters (S1-NNNN-XXXX), and the file made for that label is saved as `S1-NNNN.json`; install it with
+`calib add` as above. Not every camera's file is stored there yet. Preview: checked without the camera, with one unit's file (2026-12-20) — downloaded and
+installed with `calib add`; the downloaded file has not been run through `calib check` on its camera.
+`calib add` takes the file, not the label.
 
 The file is checked before it is installed (format, and that it carries an
 S1-NNNN serial) and stored under that serial: `%APPDATA%\opticmix\calib\` on
@@ -588,8 +594,9 @@ it in an earlier check, installed with `calib add <file>` and read back through
 camera, 97.9 % of matches had positive disparity; with the eyes swapped, 7.9 %).
 On one other camera the same file gave 30.4 px. Both values came from the
 calculation `calib check` runs, before the command existed; they tell a file that
-fits from one that does not, and are not a precision figure. Installing by label
-and two cameras on one computer have not been run.
+fits from one that does not, and are not a precision figure. Downloading a file by
+its label and installing it has been checked without the camera only (one unit's
+file, 2026-12-20).
 
 Run against the camera on Linux (one Weevia S1 unit, Ubuntu, one PC, USB connected directly,
 2026-12-05, two runs after separate USB re-inserts, no control written by the SDK), with a file made for
@@ -658,8 +665,19 @@ the camera, and no accuracy is claimed.
   published 0.0.11 wheel, no control written by the SDK), while the camera was opened and closed repeatedly, the left eye
   was black on consecutive opens and `read()` raised `DeviceError` for the left eye; it came back during a later
   open without a USB re-insert. The cause has not been established.
-- **The frame rate is far below 90.** Check that the mode is MJPG (`cam.mode`). `open()` logs a warning once when the
-  driver gives another size than asked for, or, through DirectShow or V4L2, another format.
+- **The frame rate is far below 90.** `python -m opticmix_vision.doctor --open` shows the mode, the USB link speed and
+  the rate at which it reads frames (close your program first: it opens the camera itself). Check in this order:
+  1. The mode is MJPG (`cam.mode`). `open()` logs a warning once when the driver gives another size than asked for,
+     or, through DirectShow or V4L2, another format.
+  2. The USB link speed is `Super` or `Super+` (the doctor prints it) — see "Which USB port" below.
+  3. Your own loop: a loop that takes longer than one frame period (11 ms at 90 fps) between two `read()` calls
+     lowers the rate too. If the doctor's rate is near 90 and yours is not, look there;
+     `examples/threaded_capture.py` reads on one thread and processes on another.
+  4. The PC: if the screen is off, or the PC is on battery or in a power-saving mode, change that and run the doctor
+     again; close other programs that use the camera or the processor.
+
+  When frames arrive slowly, their arrival times alone do not say whether the camera sent fewer frames or the PC did
+  not keep up with reading and decoding them. If the rate stays low, paste the doctor's report into an issue.
 - **"… frames repeated the previous image in both eyes, read through OpenCV's Media Foundation
   backend".** On one PC with one camera (2026-11-24), 276 of 900 frames per eye read with
   `backend="msmf"` repeated the previous image; repeats were not seen through DirectShow
@@ -767,7 +785,7 @@ the camera, and no accuracy is claimed.
 We reply to issues and email within 2 business days (Korea time).
 
 We aim to release about once a month; what changed in each release is in
-[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/CHANGELOG.md).
+[CHANGELOG.md](https://github.com/Opticmix/opticmix-vision/blob/main/python/CHANGELOG.md).
 
 ## What is in this package, and what is not
 
@@ -813,6 +831,6 @@ extension. Install the wheel into that environment as well.
 
 ## License
 
-Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/LICENSE). The compiled extension also contains Rust
+Apache-2.0. See [LICENSE](https://github.com/Opticmix/opticmix-vision/blob/main/python/LICENSE). The compiled extension also contains Rust
 crates under MIT / Apache-2.0; their notices are in
-[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/v0.0.14/python/THIRD_PARTY_NOTICES.txt).
+[THIRD_PARTY_NOTICES.txt](https://github.com/Opticmix/opticmix-vision/blob/main/python/THIRD_PARTY_NOTICES.txt).

@@ -35,7 +35,8 @@ therefore not a disparity of rectified images and gives no distance. A marker sh
 print contrasts under the camera's illuminator. Which markers and sizes are found at
 which distance has not been measured.
 
-Run without a camera only (generated frames and generated recordings); not run with the camera.
+Run with the camera: a printed marker was found in both eyes in all 300 frames
+(one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24).
 
 Needs: opticmix-vision.
 Writes to the camera: none.

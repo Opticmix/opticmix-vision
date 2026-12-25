@@ -42,7 +42,8 @@ been measured (Device.estimated_missed_frames estimates them).
 The connection has no password and no encryption, and the default address 127.0.0.1 accepts only this computer;
 --host 0.0.0.0 accepts any computer that can reach the port, so use it on a network you trust.
 
-Run without a camera only (generated frames, sender and receiver on one computer); not run with the camera.
+Run with the camera, sender and receiver on one computer: 300 frames sent and received as PNG
+(one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). Not run between two computers.
 
 Needs: opticmix-vision.
 Writes to the camera: none.

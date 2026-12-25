@@ -6,7 +6,8 @@ Usage:
   python examples/presets.py --load my_preset.json --dry-run
   python examples/presets.py --synthetic               # no camera: simulated controls (made-up ranges)
 
-Run without a camera only (simulated controls); not run with the camera.
+Saving was run with the camera: 14 controls (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24).
+--load was not part of that run.
 
 Saving reads only. Loading writes every control whose value differs from the preset, in one set_many()
 call — writing a preset to the camera writes several controls at once. On the units we have tested a

@@ -4,8 +4,8 @@ Rust API for the Weevia S1 stereo-IR camera — **preview**. The API is 0.x and 
 
 Status: on Windows 11 this crate has been run on one camera — 1600×800 MJPG at 90 fps through Media
 Foundation, 90–92 frames per second in 300-frame runs, fourteen controls read while streaming, no
-control written. On Linux: once with crate 0.0.6 (one PC, one camera, 2026-11-25), and in two USB re-insert cycles with crates.io 0.0.9 (one PC, one camera, USB connected directly, 2026-11-28): `measure_fps`, `record_video`, `play_recording`, `list_controls`; no control written. On 2026-12-02, in two USB re-insert cycles with crates.io 0.0.10 (one PC, one camera, USB connected directly; verified on one setup only): `record_video`, `play_recording`, `export_recording`. Not run: a second
-unit. Status: partial — not yet verified for release; the
+control written. On Linux: once with crate 0.0.6 (one PC, one camera, 2026-11-25), and in two USB re-insert cycles with crates.io 0.0.9 (one PC, one camera, USB connected directly, 2026-11-28): `measure_fps`, `record_video`, `play_recording`, `list_controls`; no control written. On 2026-12-02, in two USB re-insert cycles with crates.io 0.0.10 (one PC, one camera, USB connected directly; verified on one setup only): `record_video`, `play_recording`, `export_recording`. Of the 0.0.14 crate only `measure_fps` has been run with the camera, on Windows: 450 frames in each of two runs (one unit, not the one of the runs above, Windows 11, USB 3 direct, 2026-12-23 and 2026-12-24).
+Status: partial — not yet verified for release; the
 Python package `opticmix_vision` ([repository](https://github.com/Opticmix/opticmix-vision)) is the
 measured path.
 

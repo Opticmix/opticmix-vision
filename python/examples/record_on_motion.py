@@ -35,9 +35,16 @@ and play_recording.py and export_recording.py read it like any other recording, 
 stretches as missed frames.
 
 The threshold is a starting point, not a tuned value: noise and exposure changes move the difference too. Run
-once with your scene and lighting, read the printed difference values, and pick yours.
+once with your scene and lighting, read the printed difference values, and pick yours. The default misses much of the
+movement of a hand: in 18 camera recordings with hands in view, about 2 % of the one-second pieces went above it
+(median over the recordings; not every piece has a moving hand). Lowering it to 1 hardly changes that (also about 2 %;
+0.5: about 29 %).
 
-Run without a camera only (generated frames); not run with the camera.
+Run with the camera three times, 20 s each, at the default threshold (one unit, Windows 11, SDK 0.0.14). Two runs
+recorded only the start and did not resume after the first pause: 89 of 1777 frames in 1 stretch (2026-12-22, USB 2
+link through one USB hub) and 90 of 1777 frames in 1 stretch (2026-12-24, USB 3 direct). The last one recorded 620 of
+1796 frames in 5 stretches (2026-12-24, USB 3 direct; the operator had been asked to cover and uncover the lens at
+5-10 cm).
 
 Needs: opticmix-vision.
 Writes to the camera: none.

@@ -18,9 +18,13 @@ that file back in batches with PyTorch.
   them from.
 - `torch_dataloader.py` needs PyTorch, which opticmix-vision does not install (`pip install torch`). It opens
   no camera.
-- `lerobot_record.py` needs LeRobot (`pip install lerobot`, which brings PyTorch).
-  Not run with the camera yet: checked only by converting recordings (generated recordings in the tests, with
-  lerobot 0.7.0).
+- `lerobot_record.py` needs LeRobot with its dataset packages, which bring PyTorch. Install it together with
+  opticmix-vision in a virtual environment of its own (`pip install opticmix-vision "lerobot[dataset]"`): it also
+  brings `opencv-python-headless`, which can overwrite the OpenCV that the viewer and the window examples need.
+  LeRobot 0.7.0 and 0.7.1 need Python 3.12 or newer.
+- For a LeRobot dataset, record first and convert the recording afterwards with `--recording`. Saving straight from the
+  camera did not keep up with 90 fps (82 of 90 frames read late on 2026-12-24; see [How it works](#how-it-works)).
+  With 0.0.14 the dataset holds no robot states or actions.
 
 ## Run it
 
@@ -31,7 +35,14 @@ python examples/save_stereo_pairs.py                         # window; space sav
 python examples/save_stereo_pairs.py --every 30 --count 10   # every 30th frame, stop after 10 pairs
 python examples/capture_dataset_npz.py --frames 300 --out take1.npz
 python examples/torch_dataloader.py take1.npz --batch-size 16
-python examples/lerobot_record.py --root weevia_ds --frames 300   # a LeRobot dataset (v3.0), one episode
+```
+
+A LeRobot dataset (v3.0), one episode: record first, then convert the recording. Only the first command opens the
+camera:
+
+```bash
+python examples/record_video.py --seconds 10 --out episode1.avi
+python examples/lerobot_record.py --root weevia_ds --recording episode1.avi
 ```
 
 Without a camera:
@@ -109,15 +120,22 @@ np.savez_compressed(a.out, left=left, right=right, host_ns=host_ns)
   ([tutorial 02](02-live-view-and-frame-rate.md)): empty with DirectShow, the Windows default, and with
   `--synthetic`. Run without a camera only; not run with the camera.
 - `capture_dataset_npz.py` keeps the frames in memory until the end; its docstring gives the size per frame.
-- `lerobot_record.py` writes the frames through the official `lerobot` package (`LeRobotDataset.create`,
-  `add_frame`, `save_episode`, `finalize`): a video per eye (gray copied into 3 channels), `host_ns` and
-  `driver_ns` per frame, and the capture info in `meta/opticmix_capture.json`; `LeRobotDataset(repo_id,
-  root=...)` reads it back. Format v3.0; checked with lerobot 0.7.0.
-- Whether this keeps up with the camera's 90 fps has not been checked: each frame is added to the dataset
-  before the next one is read. Frames read late or missed are counted in `meta/opticmix_capture.json`
-  (`late_frames`, `estimated_missed_frames`); LeRobot's `timestamp` (frame_index / fps) does not show them, so
-  use `host_ns`. To keep every frame, record with `record_video.py` first and convert the recording with
-  `--recording`.
+- `lerobot_record.py --recording FILE` opens no camera: the recording goes through the official `lerobot` package
+  (`LeRobotDataset.create`, `add_frame`, `save_episode`, `finalize`): a video per eye (gray copied into 3 channels),
+  `host_ns` and `driver_ns` per frame, and the capture info in `meta/opticmix_capture.json`; `LeRobotDataset(repo_id,
+  root=...)` reads it back. Format v3.0; checked with lerobot 0.7.0. A recording made with the camera on 2026-12-22, with
+  `record_with_robot_state.py`, was converted this way: 887 frames (one unit, Windows 11, USB 2 link through one USB hub, SDK 0.0.14).
+- The dataset holds no robot states or actions: `lerobot_record.py` in 0.0.14 has no option for them.
+  `record_with_robot_state.py` ([tutorial 04](04-recording-and-playback.md)) leaves the states in `state.csv` (every
+  sample) and `paired.csv` (one row per recorded frame) next to `recording.avi`; the conversion does not read them, so
+  add them to the dataset with your own code.
+- Why record first: without `--recording`, `lerobot_record.py` adds each frame to the dataset before it reads the next
+  one. It did not keep up with 90 fps in either of two runs with the camera: 90 frames saved each time, 17 and 82
+  read late, an estimated 73 and 132 missed (one unit, Windows 11, SDK 0.0.14; USB 2 link through one USB hub on
+  2026-12-22, USB 3 direct on 2026-12-24). The cause was not investigated. In the same connection on 2026-12-24
+  `record_with_robot_state.py`, which only records, saved 888 frames in 10 s, 22 of them read late.
+- Frames read late or missed are counted in `meta/opticmix_capture.json` (`late_frames`, `estimated_missed_frames`);
+  LeRobot's `timestamp` (frame_index / fps) does not show them, so use `host_ns`.
 
 ## If it does not work
 
@@ -129,6 +147,9 @@ See [When something goes wrong](../README.md#when-something-goes-wrong) in the p
 - **`save_stereo_pairs.py --headless` stops with "--headless has no space key: give --every N"** — without a
   window there is no space key; give `--every`.
 - **`torch_dataloader.py` says it needs PyTorch** — install it with `pip install torch`.
+- **A window fails with "The function is not implemented" after LeRobot was installed** — its
+  `opencv-python-headless` has overwritten OpenCV. Put OpenCV back with
+  `pip install --force-reinstall --no-deps opencv-python`, and keep LeRobot in a virtual environment of its own.
 
 ## Next
 
@@ -136,7 +157,8 @@ See [When something goes wrong](../README.md#when-something-goes-wrong) in the p
 back as if it were the camera.
 
 Using the frames: `examples/detect_markers.py` finds printed AprilTag / ArUco markers in both eyes and writes
-where they are (run without a camera only; `--synthetic`, see `--help`).
+where they are (with the camera, a printed marker was found in both eyes in all 300 frames: one unit, Windows 11,
+USB 3 direct, SDK 0.0.14, 2026-12-24; `--synthetic`, see `--help`).
 
 ## Rust
 

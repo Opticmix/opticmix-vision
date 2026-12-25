@@ -13,7 +13,7 @@ cable to be re-inserted, and opening it again. Last, let the SDK do the waiting 
 
 - [02 · Live view and frame rate](02-live-view-and-frame-rate.md) runs on your setup.
 - `threaded_capture.py` and `handle_stall.py` were added in 0.0.4, `recovery_preview.py` in 0.0.13. `threaded_capture.py`:
-  run with the camera once (one unit, Windows 11, published 0.0.12, USB direct): 300 frames processed; `handle_stall.py`: run with the camera once (one unit, Windows 11, published 0.0.12, USB direct): 900 frames, 0 reopens — the reopen path has not met a real stall; `recovery_preview.py`: run without a camera only. `recovery_preview.py` and `DeviceConfig.recovery` are a preview, off by default, not run with the camera.
+  run with the camera once (one unit, Windows 11, published 0.0.12, USB direct): 300 frames processed; `handle_stall.py`: run with the camera once (one unit, Windows 11, published 0.0.12, USB direct): 900 frames, 0 reopens — the reopen path has not met a real stall; `recovery_preview.py`: run with the camera with reopening off (`--reopens 0`): 300 frames, nothing to recover was detected (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). Holding frames back and reopening have been run without a camera only. `DeviceConfig.recovery` is a preview, off by default.
 - None of the examples writes a camera control.
 - Run the commands from the `python/` folder of the repository — see the [tutorials README](README.md) for
   which version to check out and which `python` to use.
@@ -161,9 +161,10 @@ See [When something goes wrong](../README.md#when-something-goes-wrong) in the p
 
 [08 · Calibration file](08-calibration-file.md): install the calibration file for your camera and read it.
 
-More examples, run without a camera only (each takes `--synthetic`; see `--help`): `examples/health_monitor.py`
+More examples (each takes `--synthetic`; see `--help`): `examples/health_monitor.py`
 prints what `Device.health()` reports and what to do next, and `examples/stream_frames.py` sends both eyes over TCP
-to another computer.
+to another computer. Both were run with the camera: no problem in 900 frames, and 300 frames sent and
+received on one computer (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24).
 
 ## Rust
 

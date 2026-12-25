@@ -184,8 +184,8 @@ for r in done:
 - Right after an exposure change the two eyes can disagree in brightness for about 90 ms (measured on one
   unit) — drop those frames. `set_controls_once.py` drops 0.1 s of frames before it prints the first one.
 - `brightness_stats.py` only reads: one CSV row per frame with each eye's mean, min, max and share of pixels
-  at 255. Run it before and after a change to compare. It was added in 0.0.4 and has been run without a camera
-  only.
+  at 255. Run it before and after a change to compare. It was added in 0.0.4. Run with the camera:
+  300 frames (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24).
 
 `presets.py` saves with a call that only reads, and loads with a plan first:
 

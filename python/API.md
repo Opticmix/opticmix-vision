@@ -113,7 +113,7 @@ requests; what the driver gave is in `Device.mode`.
 | `buffer_size` | `int \| None` | `1` | `CAP_PROP_BUFFERSIZE`; `None` sends nothing |
 | `extra_props` | `Mapping[str, float]` | `{}` | OpenCV properties set after opening, e.g. `{"CAP_PROP_EXPOSURE": -5}`. Camera controls among them go through the `controls` write guard. `CAP_PROP_FRAME_WIDTH`, `CAP_PROP_FRAME_HEIGHT`, `CAP_PROP_FPS` and `CAP_PROP_FOURCC` are refused here (`DeviceError` on `open()`): use the fields above |
 | `stall_frames` | `int` | `90` | `read()` raises `DeviceError` when one eye sends the byte-identical image this many frames in a row. `0` turns the check off; otherwise 2 or more. The same comparison counts `Device.repeated_frames`, so `0` turns that off too (it is then `None`). Background: README, "When something goes wrong" |
-| `recovery` | `Recovery \| None` | `None` | Preview, not run with the camera. `None`: `read()` behaves as without this field. A `Recovery` makes `read()` withhold faulty frames and close and reopen the camera up to `max_reopens` times (see `Recovery`) |
+| `recovery` | `Recovery \| None` | `None` | Preview; with the camera, only a run with reopening off in which nothing had to be recovered (see `Recovery`). `None`: `read()` behaves as without this field. A `Recovery` makes `read()` withhold faulty frames and close and reopen the camera up to `max_reopens` times (see `Recovery`) |
 
 Raises `ValueError` when a field is out of range (unknown `layout`, `lr_order` or
 `backend`; non-positive `width`, `height` or `fps`; a `fourcc` that is not 4
@@ -127,8 +127,10 @@ check runs again in `Device.open()` (`ValueError`, before the camera is opened),
 ### `Recovery(hold_s: float = 5.0, max_reopens: int = 3, first_wait_s: float = 1.0, max_wait_s: float = 8.0, settle_frames: int = 90, window_s: float = 60.0, on_event: Callable[[RecoveryEvent], None] | None = None)`
 
 What `read()` does about faulty frames when set as `DeviceConfig.recovery` (frozen
-dataclass). Preview, off by default (`DeviceConfig.recovery` is `None`): run without a
-camera only (made-up captures); not run with the camera. It sends no
+dataclass). Preview, off by default (`DeviceConfig.recovery` is `None`). Run with the
+camera with reopening off (`max_reopens=0`): 300 frames, nothing to recover was detected
+(one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). Holding frames back and
+reopening: run without a camera only (made-up captures). It sends no
 camera control: it only closes, waits and opens again, as reopening by hand does.
 Each reopen negotiates the format (size, frame rate, pixel format) again, as every
 `open()` does. Whether a reopen brings a stopped or dark eye back has not been
@@ -493,7 +495,9 @@ Property. Frames since `open()` that arrived more than 1.5 frame periods (at
 `mode.fps`) after the frame before. Estimated from the host times (`host_ns`), not
 read from a device frame counter: a late frame can be delivery jitter rather than a
 lost frame. For a recording, counted on the recorded times. Unrelated to the Rust
-`Device::dropped_frames()` (undecodable samples skipped).
+`Device::dropped_frames()` (undecodable samples skipped). A stream that is evenly slow
+but above two thirds of the negotiated rate, for example 70 fps at 90, can give 0 here:
+read `Device.actual_fps`.
 
 #### `Device.estimated_missed_frames`
 
@@ -538,7 +542,8 @@ undecodable or those `read_raw()` returns — and with no warning; run with the 
 The state the last frame `read()` returned or withheld shows, and the recovery
 counts (`Health`). Read with or without `DeviceConfig.recovery`; it reads no frame
 and writes nothing. Costs one maximum per eye per frame in `read()`. Preview: run
-without a camera only.
+with the camera, no problem in 900 frames (`examples/health_monitor.py`, one unit, Windows 11,
+USB 3 direct, SDK 0.0.14, 2026-12-24); a problem being reported: without a camera only.
 
 #### `Device.recovery_events`
 
@@ -1003,8 +1008,8 @@ this); or a value is the wrong type, out of the camera's range or not one of its
 choices. A value of a group the preset puts in auto (e.g. `exposure` with
 `auto_exposure` `"auto"`) is not written.
 
-Run without a camera only; writing a preset to the camera writes several controls
-at once — see README, "Camera controls": write once at startup.
+With the camera, not counted as verified: see README, "Camera controls". Writing a
+preset to the camera writes several controls at once: write once at startup.
 
 #### `Controls.close() -> None`
 
@@ -1426,7 +1431,9 @@ The queue holds whole frames in memory (64 frames of 1600x800 gray are about 82 
 A queue does not make an encoder that is slower than the camera keep up — it does not
 make FFV1 keep up with 90 fps: the frames the writing thread cannot take are dropped
 and counted in `dropped_frames`. `write()` after `close()` raises `ValueError`.
-Writing on a thread: run on generated frames only; not run with the camera.
+Writing on a thread (`queue_frames=64`, the viewer's `v`): run with the camera in two
+recordings of 1170 and 1438 frames, none dropped by the queue (one unit, Windows 11,
+USB 3 direct, SDK 0.0.14, 2026-12-24). A full queue in the viewer: generated frames only.
 
 A context manager: `close()` on exit. Attributes: `path`,
 `csv_path`, `info_path`, `codec`, `compressed`, `fps`, `frames` (written so far;
@@ -2047,7 +2054,10 @@ this module has the file format, the preset folder and the command line. The
 viewer (`n` / `p` / `P` keys, `--preset`) and the explorer's Settings window use
 the same files and the same calls.
 
-Run without a camera only; writing a preset to the camera writes several controls
+Saving a preset was run with the camera: 14 controls (`examples/presets.py`, one unit,
+Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). The viewer's and the explorer's preset
+keys and buttons: not run with the camera. Loading: what has been run with the camera is
+in README, "Camera controls"; writing a preset to the camera writes several controls
 at once — see README, "Camera controls": write once at startup.
 
 Rust: the `presets` module of the `opticmix-vision` crate (from 0.0.8) reads and
@@ -2307,7 +2317,7 @@ The explorer's top bar shows the same USB line for the Weevia S1 (VID:PID, USB
 device revision, link speed, no serial), from the operating system's device list.
 
 `doctor --open` (its report includes everything the doctor prints without `--open`): verified with the published 0.0.7 wheel and again with the published 0.0.11 wheel (2026-12-04), each on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions, read-only. On Linux: verified on 2026-12-02, on one setup only (one Weevia S1 unit, Ubuntu 26.04, one PC, USB connected directly, the published 0.0.10 wheel, two USB re-insert cycles): 265 and 260 frames in 3 s, neither eye repeating the previous image, control writes by the SDK 0 before and after. `--open --backend msmf` has been run with the camera once (one PC, one camera, 2026-11-25, OpenCV 4.13.0: the repeated-images finding said 276 of 904); `--json` without `--open` has been run with the camera on one PC: on 2026-11-24 (one camera, the 0.0.5 wheel) it gave the same report as JSON, with `"synthetic": false`, the Weevia S1 in the Media Foundation list and no findings; on 2026-11-25 in two more runs (one camera, not known to be the unit of 2026-11-24), exit code 0. The other `--backend` values: run without a camera only
-(generated frames, and fake device lists on Windows and Linux).
+(generated frames, and fake device lists on Windows and Linux). Later than the 0.0.7 and 0.0.11 runs: the count of dark images per eye and the finding for one dark eye.
 
 ---
 
@@ -2330,9 +2340,14 @@ A change made by another program shows when the viewer is opened again. Keys `n`
 (the [`presets`](#opticmix_visionpresets) files), and the camera's own defaults
 (`Controls.plan_reset` / `reset_to_defaults`, as the explorer's Reset to defaults).
 Key `c` shows the installed calibration file (`Device.calibration`), read from the
-file only. Recording with `v` has been run with the camera once (one PC, one camera, 2026-11-24): one recording started and stopped with `v` (392 frames, about 130 missed while recording; 0.0.5, before the writing thread), no stall error; its `.json` carries `controls_note`. Playback keys, the frame
-statistics, the saturation line, the preset keys, the defaults and `c` have been run on generated
-frames only; not run with the camera. The functions below are the loop the
+file only. Recording with `v` was checked with the camera in two runs with `--read-only`,
+3000 frames each without an error, with the cable re-inserted before each: 1170 and 1438
+frames recorded, about 46 and 45 missed, none dropped by the queue (one unit, Windows 11,
+USB 3 direct, SDK 0.0.14, 2026-12-24). An earlier run (one PC, one camera, 2026-11-24;
+0.0.5, before the writing thread) recorded 392 frames, about 130 missed, with no stall
+error. Playback keys, the preset keys, the defaults and `c` have been run on generated
+frames only; not run with the camera. The values on the frame statistics and saturation
+lines have not been checked with the camera. The functions below are the loop the
 command uses, usable on their own (with a window, or headless).
 
 ### `KEY_HELP`
@@ -2351,7 +2366,8 @@ A key goes on from the value the overlay shows (read once, then the viewer's own
 writes), not from a fresh read of the camera.
 `read_only`: `handle_key` lets only the keys that write no camera control through (the
 `--read-only` list); any other key is refused before a control is touched (default `False`; the command line
-sets it on Linux and with `--read-only`). Run without a camera only.
+sets it on Linux and with `--read-only`). Run with the camera twice, 3000 frames each, without an error (one
+unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24); refusing a key: simulated controls only.
 `saturation_level`: the overlay counts pixel values at this level or above as
 saturated. `preset_name`: the name `n` saves under (`None`: `viewer_<time>`).
 Preset messages are also printed (`[viewer] ...`; errors to stderr).
@@ -2484,8 +2500,9 @@ The loop: read → view → compose → show → key. `source` is a `Device` or
   first `examples/record_video.py`, which records with no preview window, then
   `Recorder.missed_advice` (MJPG when it was lossless, a lower `--fps`,
   `examples/capture_dataset_npz.py`). `v` runs alongside the preview and may not
-  keep up with 90 fps even with MJPG. Writing on a thread: run on generated frames
-  only; not run with the camera. If the video writer cannot be opened, or writing
+  keep up with 90 fps even with MJPG. Writing on a thread: run with the camera, none
+  dropped by the queue in two recordings (see `Recorder`, `queue_frames`). If the
+  video writer cannot be opened, or writing
   fails (for example a full disk, or any other error the encoder raises), the reason,
   with the frames written and dropped, goes to `last_error`, the window and stderr, and the files are closed. A recording
   still open when the loop ends is closed. The `.json` of `s` and `v` has
@@ -2535,9 +2552,8 @@ usage: python -m opticmix_vision.viewer [-h] [--synthetic]
                                         [--out OUT] [--scale SCALE]
                                         [--headless] [--frames FRAMES]
                                         [--preset NAME|FILE]
-                                        [--preset-name NAME]
+                                        [--preset-name NAME] [--read-only]
                                         [--saturation-level N]
-                                        [--read-only]
 ```
 
 | Option | Default | Meaning |
@@ -2560,7 +2576,7 @@ usage: python -m opticmix_vision.viewer [-h] [--synthetic]
 | `--preset NAME\|FILE` | none | before the first frame, load this preset (a name from `python -m opticmix_vision.presets list`, or a file): what it changes is printed, then written in one `set_many()`. A preset from another model is not loaded at start; `P` loads it. A missing preset, or `defaults` (the presets command's built-in), exits with code 2 before the camera is opened. Not with `--recording` |
 | `--preset-name NAME` | `viewer_<time>` | the name `n` saves under; an existing preset is not replaced |
 | `--saturation-level N` | `255` | the overlay counts pixel values at `N` or above (1–255) as saturated |
-| `--read-only` | off on Windows; **on on Linux** | write no camera control: only `q`/`Esc`, `s`, `v`, `n`, `p`, `c`, `h` and the playback keys act; every other key (`l`/`L`, `e`/`E`, `g`/`G`, `a`, `P`, and any key added later) is refused before it reaches the controls, with `read-only: <key> not written` on screen and in the console; `--preset` exits with code 2 before the camera is opened. The top line shows `READ-ONLY`. On Linux it is always on (writing camera controls is not supported there; there is no option to turn it off). From 0.0.11 (not in 0.0.10). Run without a camera only (simulated controls); not run with the camera yet |
+| `--read-only` | off on Windows; **on on Linux** | write no camera control: only `q`/`Esc`, `s`, `v`, `n`, `p`, `c`, `h` and the playback keys act; every other key (`l`/`L`, `e`/`E`, `g`/`G`, `a`, `P`, and any key added later) is refused before it reaches the controls, with `read-only: <key> not written` on screen and in the console; `--preset` exits with code 2 before the camera is opened. The top line shows `READ-ONLY`. On Linux it is always on (writing camera controls is not supported there; there is no option to turn it off). From 0.0.11 (not in 0.0.10). Run with the camera twice, 3000 frames each, without an error (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24); refusing a key or `--preset`: simulated controls only |
 
 Keys: `q`/`Esc` quit, `s` save left/right PNG, `v` start/stop recording,
 `l`/`L` LED −/+, `e`/`E`

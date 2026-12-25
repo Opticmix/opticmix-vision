@@ -15,7 +15,9 @@ from opticmix_vision import Device, DeviceConfig, Recovery, RecoveryEvent, Recov
 
 DESCRIPTION = """recovery_preview - read frames with DeviceConfig.recovery turned on (a preview, off by default).
 
-Preview, not run with the camera: so far this example has run only with --synthetic (a fake capture).
+Preview. Run with the camera with reopening off (--reopens 0): 300 frames, nothing to recover was detected
+(one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). Holding frames back and reopening have been run only with
+--synthetic (a fake capture).
 
 Usage:
   python examples/recovery_preview.py --synthetic     # no camera: one eye goes dark for 40 frames, then comes back

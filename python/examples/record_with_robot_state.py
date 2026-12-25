@@ -45,7 +45,9 @@ takes the last sample at or before it (what a controller could have known), and 
 when there is none. The summary gives the median and largest |offset_ms| and the frames whose sample is further
 than --max-offset-ms (default: one state period).
 
-Run without a camera only (generated frames); not run with the camera.
+Run with the camera for 10 s with made-up states and --pair nearest: 888 frames (22 read late, an estimated 22
+missed) and 1030 state samples (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). Not run with the camera:
+--pair before and a real robot.
 
 Needs: opticmix-vision.
 Writes to the camera: none.

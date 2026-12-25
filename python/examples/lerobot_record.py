@@ -2,17 +2,22 @@
 0.7.0), one episode.
 
 Usage:
-  python examples/lerobot_record.py --root weevia_ds                        # the camera, 300 frames
+  python examples/record_video.py --seconds 10 --out take1.avi              # recommended: record first,
+  python examples/lerobot_record.py --root weevia_ds --recording take1.avi  # then convert the recording
+  python examples/lerobot_record.py --root weevia_ds                        # straight from the camera, 300 frames
   python examples/lerobot_record.py --root weevia_ds --frames 900 --task "pick up the cup"
-  python examples/lerobot_record.py --root weevia_ds --recording take1.avi  # a recording instead of the camera
 
-Not run with the camera yet: checked only by converting recordings (generated recordings in the tests, with
-lerobot 0.7.0).
+Do not save straight from the camera: each frame is added to the dataset before the next one is read, and it did
+not keep up with 90 fps in either of two runs: 90 frames saved each time, 17 and 82 read late, an estimated 73 and
+132 missed (one unit, Windows 11, SDK 0.0.14; USB 2 link through one USB hub on 2026-12-22, USB 3 direct on
+2026-12-24). The cause was not investigated. A camera recording of 887 frames (made 2026-12-22 with
+`record_with_robot_state.py`, over a USB 2 link through one USB hub) was converted with `--recording`
+(lerobot 0.7.0). Frames read late or missed are counted in `meta/opticmix_capture.json` (`late_frames`,
+`estimated_missed_frames`); LeRobot's `timestamp` (frame_index / fps) does not show them, so use `host_ns`.
 
-Whether this keeps up with the camera's 90 fps has not been checked: each frame is added to the dataset before
-the next one is read. Frames read late or missed are counted in `meta/opticmix_capture.json` (`late_frames`,
-`estimated_missed_frames`); LeRobot's `timestamp` (frame_index / fps) does not show them, so use `host_ns`. To
-keep every frame, record with `record_video.py` first and convert the recording with `--recording`.
+The dataset holds no robot states or actions: this version has no option for them. record_with_robot_state.py leaves the
+states in state.csv (every sample) and paired.csv (one row per recorded frame) next to recording.avi; --recording does
+not read them, so add them to the dataset with your own code.
 
 The dataset is written with the official `lerobot` package (`LeRobotDataset.create`, `add_frame`,
 `save_episode`, `finalize`) into the new folder --root, and reads back with
@@ -26,7 +31,8 @@ LeRobot's own `timestamp` is frame_index / fps. The SDK's capture info (mode, le
 values, SDK version) and the installed calibration when exactly one is installed (not matched to the
 camera: it reports no USB serial number; `calib show`) go into meta/opticmix_capture.json. Hand tracking is not part of this.
 
-Needs: opticmix-vision, lerobot (pip install lerobot).
+Needs: opticmix-vision and LeRobot with its dataset packages, in a virtual environment of its own
+(pip install opticmix-vision "lerobot[dataset]").
 Writes to the camera: none.
 """
 

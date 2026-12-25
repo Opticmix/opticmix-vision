@@ -57,6 +57,9 @@ usage: python -m opticmix_vision.viewer [-h] [--synthetic]
                                         [--fps FPS] [--fourcc FOURCC]
                                         [--out OUT] [--scale SCALE]
                                         [--headless] [--frames FRAMES]
+                                        [--preset NAME|FILE]
+                                        [--preset-name NAME] [--read-only]
+                                        [--saturation-level N]
 
 options:
   -h, --help            show this help message and exit
@@ -68,6 +71,18 @@ options:
   --lossless            v records lossless (FFV1 .mkv) instead of MJPG (.avi)
   --eye-size EYE_SIZE   synthetic eye size WxH
   --device DEVICE       camera index (or path)
+  --usb-location LOCATION
+                        open the Weevia S1 plugged in at this USB location, to
+                        choose between two that share a name
+                        (DeviceConfig.weevia_s1(usb_location=...)); Windows:
+                        as examples/list_devices.py or python -m
+                        opticmix_vision.doctor (location) prints it; Linux:
+                        the USB device's sysfs name, e.g. 1-4.2; no Weevia S1
+                        there, or an empty one: exit code 2. Not a serial
+                        number: it changes when the camera is plugged into
+                        another port. This option: run without a camera only
+                        (made-up device lists); not run with a camera, and not
+                        run with two cameras
   --backend {any,dshow,msmf}
   --layout {sbs,tb,plane_pack}
   --lr-order {first_is_left,first_is_right}
@@ -79,6 +94,14 @@ options:
   --scale SCALE
   --headless
   --frames FRAMES       read this many frames, then exit
+  --preset NAME|FILE    load this preset before the first frame (python -m
+                        opticmix_vision.presets list)
+  --preset-name NAME    n saves the controls as this preset (default
+                        viewer_<time>)
+  --read-only           write no camera control: l/L e/E g/G a P and --preset
+                        are refused (always on on Linux)
+  --saturation-level N  the overlay counts pixel values at N or above as
+                        saturated (1-255)
 ```
 
 - With no `--device`, the viewer opens `DeviceConfig.weevia_s1()`; `--width`, `--height`, `--fps`,
@@ -143,8 +166,9 @@ also a gap in the frame times, which the missed estimate sees, but `dropped_fram
 the frame times; the N frames the write queue dropped are among them, not in addition)`, or `at least N frames not recorded (dropped by the write queue; the estimate from the frame times is N)` when the write queue dropped more than the estimate. A queue does not
 make lossless keep up with 90 fps. Stopping (`v`, `q`) writes the frames still queued before the
 files close, so the window waits for them. The `.json` of `s` and `v` says where its control values come from
-and when the viewer read them (`controls_source` `"given"`, `controls_read_at`). The writing thread has been
-run on generated frames only; not run with the camera.
+and when the viewer read them (`controls_source` `"given"`, `controls_read_at`). With the camera the
+queue dropped no frame in two recordings (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24); a full queue has been run
+on generated frames only.
 
 While a recording plays (`--recording`):
 
@@ -188,7 +212,7 @@ Both eyes side by side, left eye on the left, with text in the top-left corner:
 
 When the viewer closes it prints one line: frames read, pairs saved and the last rate.
 
-Recording with `v` has been run with the camera once (one PC, one camera, 2026-11-24): one recording started and stopped with `v` (392 frames, about 130 missed while recording; 0.0.5, before the writing thread), no stall error; its `.json` carries `controls_note`. Lossless recording, the `s` key's `.json`, playing a recording in the viewer, presets, the defaults and `c` have been run
+Recording with `v` was checked with the camera in two runs with `--read-only`, 3000 frames each without an error, with the cable re-inserted before each: 1170 and 1438 frames recorded, about 46 and 45 missed (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24). An earlier run (one PC, one camera, 2026-11-24; 0.0.5, before the writing thread) recorded 392 frames, about 130 missed, with no stall error. Lossless recording, the `s` key's `.json`, playing a recording in the viewer, presets, the defaults and `c` have been run
 on generated frames only; not run with the camera.
 
 ### Run it without a camera
@@ -234,6 +258,7 @@ From `python -m opticmix_vision.explorer --help`:
 
 ```text
 usage: opticmix-explorer [-h] [--synthetic] [--usb-location LOCATION]
+                         [--frames N] [--read-only] [--seconds S]
 
 options:
   -h, --help            show this help message and exit
@@ -250,6 +275,20 @@ options:
                         another port. This option: run without a camera only
                         (made-up device lists); not run with a camera, and not
                         run with two cameras
+  --frames N            close the window after this many frames have been read
+                        and exit with code 0 (2 if the stream fails, no camera
+                        is found, or the window is closed before N frames);
+                        prints the summary line either way. Run without a
+                        camera only
+  --read-only           write no camera control: the Settings window shows
+                        every control but writes nothing (always on on Linux);
+                        the summary line counts the control writes sent,
+                        failed ones included, and a count other than 0 exits
+                        with code 2. Run without a camera only
+  --seconds S           close the window after this many seconds and exit with
+                        code 2, last_error: time limit, even if reading frames
+                        hangs (default: no limit; 120 with --frames). Run
+                        without a camera only
 ```
 
 `--usb-location` leaves in the device list only the Weevia S1 at that USB location, finds it again there each time it opens it, shows that camera's USB details next to it, and the Settings window reads and writes that camera's controls (on Linux, reads them only). No Weevia S1 there, or an empty location, exits with code 2 before the window opens. Two cameras of one name, without `--usb-location`, are listed with their USB locations; the one chosen is the one opened and written to. A USB location is not a serial number: it names the port the camera is plugged into, and it changes when the camera is plugged into another port. Using two cameras at the same time is not supported. Run without a camera only (made-up device lists); not run with a camera, and not run with two cameras.
@@ -267,8 +306,9 @@ The explorer has no keyboard shortcuts; everything is a button or a list.
   `VID:PID · REV <USB device revision> · <link speed> · no serial` (`USB: — · no serial` when no Weevia S1 is
   found, `synthetic · no serial` with `--synthetic`); `no serial` because the camera reports no USB serial
   number, so two units cannot be told apart by name — label them physically, or open one by its USB location
-  (`DeviceConfig.weevia_s1(usb_location=...)`; the port, not a serial number; picking by USB location has been
-  run without a camera only, not with a camera and not with two cameras); the refresh button, which
+  (`DeviceConfig.weevia_s1(usb_location=...)`; the port, not a serial number; picking a camera by USB location has
+  been run with the camera once (one PC, one camera, 2026-11-25) and not with two cameras — see the package
+  README; in the explorer it has been run without a camera only); the refresh button, which
   lists the cameras again; and the gear, which opens the Settings window.
 - **Middle:** both eyes side by side, shrunk to fit by keeping every Nth pixel, without interpolation.
 - **Over the video, bottom left:**
@@ -300,8 +340,8 @@ the bottom.
 - `Save preset…` writes every readable control to a JSON file, starting in the preset folder; it only reads.
 - `Load preset…` lists the presets saved from this camera's model (and `Other file…`), then shows what would
   change and how many writes that is, and writes only after you press `Load` — in one `set_many()` call, like
-  `Reset to defaults…`. A preset from another model offers `Load anyway`. Presets have been run without a
-  camera only; not run with the camera.
+  `Reset to defaults…`. A preset from another model offers `Load anyway`. These preset
+  buttons have been run without a camera only.
 
 ## If it does not work
 

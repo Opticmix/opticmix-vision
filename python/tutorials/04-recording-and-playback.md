@@ -19,8 +19,10 @@ write a recording's frames out as PNG pairs.
 - Recording (`record_video.py`), and playback with seeking and looping (`play_recording.py`): verified with the
   published 0.0.7 wheel on one Weevia S1 unit, Windows 11, one PC, two-level USB hub, two USB re-insertions,
   read-only (the files were written and read back with the same frame count — not that both eyes showed the scene in every recording: see "One eye goes black or stops moving"); the `--speed` factor: not verified. Lossless recording's pixel values: generated frames only
-  (`record_video.py --synthetic`); not run with the camera. `--queue-frames` (encoding on a thread, as the
-  viewer's `v` does): run on generated frames only; not run with the camera.
+  (`record_video.py --synthetic`); not run with the camera. `record_video.py --queue-frames`
+  (encoding on a thread): run on generated frames only; not run with the camera. The viewer's `v` also encodes on a
+  thread, through a queue of 64 frames; that was run with the camera, in two recordings of 1170 and 1438 frames, none
+  dropped by the queue (one unit, Windows 11, USB 3 direct, SDK 0.0.14, 2026-12-24).
 - The Rust crate writes and plays the same MJPG `.avi` recordings (`cargo run --release --example record_video`,
   `--example play_recording`); it neither writes nor plays lossless FFV1. Rust recording and playback on Windows:
   verified with the camera in two USB re-insert cycles (one Weevia S1 unit, Windows 11, one PC, two-level USB hub,
@@ -250,10 +252,19 @@ is overwritten. From an MJPG recording the PNGs hold what the MJPG decodes to, n
 [05 · Camera controls](05-camera-controls.md): read every control the camera advertises, and write exposure
 and gain once.
 
-More recording examples, run without a camera only (each takes `--synthetic`; see `--help`):
-`examples/to_ros2_bag.py` writes a recording into a ROS 2 bag (needs `rosbags`),
-`examples/record_with_robot_state.py` records your robot's state on the clock of `host_ns` beside the frames,
-and `examples/record_on_motion.py` records only while the image changes.
+More recording examples (each takes `--synthetic`; see `--help`), run with the camera on 2026-12-24 (one unit,
+Windows 11, USB 3 direct, SDK 0.0.14):
+
+- `examples/record_with_robot_state.py` records your robot's state on the clock of `host_ns` beside the frames: 10 s
+  with made-up states, 888 frames (22 read late, an estimated 22 missed) and 1030 state samples.
+- `examples/to_ros2_bag.py` writes a recording into a ROS 2 bag (needs `rosbags`). It was run on that camera recording,
+  and the bag was read back with `rosbags`: 888 frames per eye.
+- `examples/record_on_motion.py` records only while the image changes. Of its two runs that day, 20 s each, the first
+  recorded only the start and did not resume after the first pause (90 of 1777 frames in 1 stretch); the second
+  recorded 620 of 1796 frames in 5 stretches (the operator had been asked to cover and uncover the lens at 5-10 cm). A run on 2026-12-22 (USB 2 link through one USB hub) also recorded only
+  the start: 89 of 1777 frames in 1 stretch. The example compares each frame with the one just before it, and its
+  default `--threshold` of 4 misses much of the movement of a hand; lowering it to 1 hardly changes that. To record
+  without pauses, use `examples/record_video.py`.
 
 ## Rust
 
